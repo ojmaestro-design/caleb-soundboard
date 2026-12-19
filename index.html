@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiz Soundboard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<style>
+:root{
+  --bg:#f4f1e8; --fg:#1b1b22; --muted:#5c5c66; --panel:#ffffff; --line:#d8d3c4;
+  --focus:#1d4ed8;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#17171d; --fg:#f2f1ec; --muted:#a4a4b0; --panel:#22222b; --line:#3a3a46; --focus:#8fb0ff; }
+}
+:root[data-theme="dark"]{ --bg:#17171d; --fg:#f2f1ec; --muted:#a4a4b0; --panel:#22222b; --line:#3a3a46; --focus:#8fb0ff; }
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--fg);
+  font-family:"Fredoka", ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif;
+  font-weight:500; line-height:1.35;
+  padding-bottom:env(safe-area-inset-bottom);
+  -webkit-tap-highlight-color:transparent;
+}
+button{font:inherit; color:inherit; cursor:pointer}
+:focus-visible{outline:4px solid var(--focus); outline-offset:3px}
+
+.bar{
+  position:sticky; top:0; z-index:5; background:var(--bg);
+  border-bottom:2px solid var(--line);
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  padding:10px 14px; padding-top:calc(10px + env(safe-area-inset-top));
+}
+.bar h1{font-size:1.25rem; margin:0; font-weight:700; flex:1 1 auto; min-width:120px}
+.vol{display:flex; align-items:center; gap:8px; flex:1 1 180px}
+.vol input{flex:1; min-width:90px; height:34px; accent-color:#1d4ed8}
+.stop{
+  background:#1b1b22; color:#fff; border:0; border-radius:14px;
+  padding:10px 18px; font-weight:700; min-height:48px;
+}
+:root[data-theme="dark"] .stop{background:#f2f1ec; color:#17171d}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .stop{background:#f2f1ec; color:#17171d} }
+.editbtn{
+  background:transparent; border:2px solid var(--line); border-radius:14px;
+  padding:10px 14px; min-height:48px; font-weight:600;
+}
+.editbtn[aria-pressed="true"]{background:var(--fg); color:var(--bg); border-color:var(--fg)}
+
+main{padding:14px; max-width:980px; margin:0 auto}
+section{margin:0 0 26px}
+section h2{
+  font-size:1.15rem; margin:0 0 10px; padding-left:12px;
+  border-left:8px solid var(--c, #888); font-weight:700;
+}
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px}
+
+.cell{display:flex; flex-direction:column; gap:6px}
+.pad{
+  min-height:118px; border:0; border-radius:22px; padding:12px 10px;
+  background:var(--c, #555); color:#fff; font-weight:700; font-size:1.08rem;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  box-shadow:0 6px 0 rgba(0,0,0,.28);
+  transition:transform .06s ease, box-shadow .06s ease;
+  touch-action:manipulation; user-select:none; -webkit-user-select:none;
+  position:relative; text-align:center;
+}
+.pad .em{font-size:2.1rem; line-height:1}
+.pad.hit{transform:translateY(5px); box-shadow:0 1px 0 rgba(0,0,0,.28)}
+.pad .own{
+  position:absolute; top:8px; right:10px; font-size:.75rem; font-weight:600;
+  background:rgba(255,255,255,.25); padding:1px 8px; border-radius:99px;
+}
+.pad .nosound{font-size:.8rem; font-weight:500; opacity:.85}
+@media (prefers-reduced-motion: reduce){ .pad{transition:none} }
+
+.tools{display:flex; gap:6px; justify-content:center; flex-wrap:wrap}
+.tools button{
+  min-width:44px; min-height:44px; border-radius:12px; border:2px solid var(--line);
+  background:var(--panel); font-size:1.1rem; padding:0 8px;
+}
+.tools button.rec{background:#b91c1c; border-color:#b91c1c; color:#fff; font-weight:700}
+
+.picker{background:var(--panel); border:2px solid var(--line); border-radius:16px; padding:8px; display:flex; flex-direction:column; gap:8px}
+.emgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(40px,1fr)); gap:4px}
+.emgrid button{min-height:40px; border:0; border-radius:10px; background:transparent; font-size:1.4rem; padding:0}
+.emgrid button:hover{background:var(--line)}
+.emtype{display:flex; gap:6px}
+.emtype input{flex:1; min-width:0; min-height:44px; border-radius:10px; border:2px solid var(--line); background:var(--bg); color:var(--fg); padding:0 10px; font:inherit}
+.emtype button,.emreset{min-height:44px; border-radius:10px; border:2px solid var(--line); background:var(--panel); padding:0 12px; font-weight:600}
+.pad .pic{width:64px; height:64px; object-fit:contain; border-radius:12px; background:rgba(255,255,255,.92); padding:4px}
+.ratebox label{display:flex; justify-content:space-between; font-weight:600}
+.ratebox input[type=range]{width:100%; height:36px; accent-color:#0e7490}
+.hint{color:var(--muted); font-size:.85rem; margin:0}
+.restore{margin-top:4px}
+.adder{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap}
+.adder input{
+  flex:1 1 180px; min-height:48px; border-radius:12px; border:2px solid var(--line);
+  background:var(--panel); color:var(--fg); padding:0 12px; font:inherit;
+}
+.adder button{min-height:48px; border-radius:12px; border:0; background:#0e7490; color:#fff; padding:0 18px; font-weight:700}
+
+.note{color:var(--muted); font-size:.92rem; margin:0 0 10px}
+.empty{color:var(--muted); font-size:.95rem; margin:0}
+#toast{
+  position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+  background:var(--fg); color:var(--bg); padding:12px 18px; border-radius:14px; max-width:90vw;
+  font-weight:600; opacity:0; pointer-events:none; transition:opacity .2s; z-index:10; text-align:center;
+}
+#toast.show{opacity:1}
+[hidden]{display:none !important}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>Quiz Soundboard</h1>
+  <label class="vol">
+    <span aria-hidden="true">🔈</span>
+    <input id="vol" type="range" min="0" max="100" value="45" aria-label="Volume">
+    <span aria-hidden="true">🔊</span>
+  </label>
+  <button class="stop" id="stop">■ Stop</button>
+  <button class="editbtn" id="edit" aria-pressed="false">Grown-up mode</button>
+</div>
+
+<main>
+  <p class="note" id="editnote" hidden>
+    Grown-up mode: ☆ pins a sound to Favourites, 🎤 records a new sound (up to 8 seconds), 📁 adds an audio file, ↺ goes back to the built-in sound, 🙂 changes the icon or picture, 🎚 changes speed and pitch, 🗑 removes a button, and each section has its own “add a button” box at the bottom. The built-in sounds are sound-alikes made in the browser, so swap in real recordings for the exact ones he loves.
+  </p>
+  <div id="app"></div>
+</main>
+<input type="file" id="file" accept="audio/*,video/*" hidden>
+<input type="file" id="imgfile" accept="image/*" hidden>
+<input type="file" id="backupfile" accept=".json,application/json" hidden>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- storage helpers (all guarded) ---------- */
+const mem = {};
+function lsGet(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return (k in mem) ? mem[k] : d; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ mem[k] = v; } }
+
+const dbp = new Promise((res, rej) => {
+  try{
+    const r = indexedDB.open("quiz-soundboard", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("clips");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }catch(e){ rej(e); }
+});
+async function dbPut(k, v){ const db = await dbp; return new Promise((res, rej) => { const t = db.transaction("clips","readwrite"); t.objectStore("clips").put(v,k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function dbDel(k){ const db = await dbp; return new Promise((res, rej) => { const t = db.transaction("clips","readwrite"); t.objectStore("clips").delete(k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+async function dbAll(){
+  const db = await dbp;
+  return new Promise((res, rej) => {
+    const out = []; const t = db.transaction("clips","readonly");
+    const c = t.objectStore("clips").openCursor();
+    c.onsuccess = () => { const cur = c.result; if(cur){ out.push([cur.key, cur.value]); cur.continue(); } else res(out); };
+    c.onerror = () => rej(c.error);
+  });
+}
+
+/* ---------- audio engine ---------- */
+let ctx = null, master = null;
+const active = new Set();
+const custom = new Map();   // id -> AudioBuffer
+
+function ensureCtx(){
+  if(ctx) return ctx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC();
+  master = ctx.createGain();
+  const comp = ctx.createDynamicsCompressor();
+  master.connect(comp); comp.connect(ctx.destination);
+  setVol(document.getElementById("vol").value);
+  return ctx;
+}
+function setVol(v){ if(!master) return; const x = v/100; master.gain.value = x*x; }
+
+let RATE = 1;   // speed/pitch multiplier for built-in sounds (set per play)
+function tone(c, out, o){
+  const f=(o.f||440)*RATE, t=(o.t||0)/RATE, d=(o.d||0.2)/RATE, g=o.g==null?0.3:o.g, a=o.a||0.008;
+  const osc = c.createOscillator(), gn = c.createGain();
+  const s = c.currentTime + t;
+  osc.type = o.type || "sine";
+  osc.frequency.setValueAtTime(f, s);
+  if(o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2*RATE, s + d);
+  gn.gain.setValueAtTime(0.0001, s);
+  gn.gain.exponentialRampToValueAtTime(g, s + a);
+  gn.gain.exponentialRampToValueAtTime(0.0001, s + d);
+  osc.connect(gn); gn.connect(out);
+  osc.start(s); osc.stop(s + d + 0.05);
+}
+function tick(c, out, t, g, freq){
+  const len = Math.floor(c.sampleRate * 0.04);
+  const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 4);
+  const src = c.createBufferSource(); src.buffer = buf;
+  const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = (freq || 1800) * RATE;
+  const gn = c.createGain(); gn.gain.value = g;
+  src.connect(bp); bp.connect(gn); gn.connect(out);
+  src.start(c.currentTime + t / RATE);
+}
+const seq = (c,out,notes,step,type,d,g) => notes.forEach((f,i)=>tone(c,out,{f:f,t:i*step,d:d,type:type,g:g}));
+
+/* ---------- built-in sound-alikes ---------- */
+const SHOWS = [
+  { id:"catchphrase", name:"Catchphrase", color:"#b45309", sounds:[
+    { id:"cp_buzz", label:"Buzzer", em:"🔴", fn:(c,o)=>{ tone(c,o,{f:220,d:.16,type:"sawtooth",g:.3}); tone(c,o,{f:330,t:.13,d:.3,type:"sawtooth",g:.3}); } },
+    { id:"cp_ding", label:"Correct ding", em:"✅", fn:(c,o)=>{ tone(c,o,{f:1320,d:.9,g:.3}); tone(c,o,{f:1980,d:.6,g:.12}); } },
+    { id:"cp_wrong", label:"Wrong", em:"❌", fn:(c,o)=>{ tone(c,o,{f:170,f2:100,d:.7,type:"sawtooth",g:.3}); } }
+  ]},
+  { id:"countdown", name:"Countdown", color:"#1d4ed8", sounds:[
+    { id:"cd_tick", label:"Clock ticking", em:"⏱️", fn:(c,o)=>{ for(let i=0;i<20;i++) tick(c,o,i*.5,i%2?0.5:0.8,i%2?1500:2100); } },
+    { id:"cd_end", label:"Time's up", em:"⏰", fn:(c,o)=>{ [0,.22,.44].forEach(t=>tone(c,o,{f:880,t:t,d:.14,type:"square",g:.16})); tone(c,o,{f:880,t:.8,d:1.1,type:"square",g:.16,a:.02}); } },
+    { id:"cd_conundrum", label:"Conundrum", em:"🔤", fn:(c,o)=>seq(c,o,[392,494,587,784,988,1175],.11,"triangle",.3,.25) }
+  ]},
+  { id:"chase", name:"The Chase", color:"#6d28d9", sounds:[
+    { id:"ch_hit", label:"Big drama hit", em:"💥", fn:(c,o)=>{ tone(c,o,{f:95,f2:38,d:1.4,g:.7}); tone(c,o,{f:55,d:1.6,type:"sawtooth",g:.12}); tone(c,o,{f:233,d:1,type:"sawtooth",g:.06}); } },
+    { id:"ch_heart", label:"Heartbeat", em:"💓", fn:(c,o)=>{ for(let i=0;i<8;i++){ tone(c,o,{f:75,f2:45,t:i*.8,d:.2,g:.7}); tone(c,o,{f:70,f2:42,t:i*.8+.22,d:.18,g:.45}); } } },
+    { id:"ch_right", label:"Correct", em:"👍", fn:(c,o)=>{ tone(c,o,{f:660,d:.15,g:.3}); tone(c,o,{f:990,t:.12,d:.4,g:.3}); } },
+    { id:"ch_caught", label:"Caught!", em:"😱", fn:(c,o)=>{ tone(c,o,{f:420,f2:70,d:1.1,type:"sawtooth",g:.25}); tone(c,o,{f:60,t:.9,d:1,g:.5}); } }
+  ]},
+  { id:"bullseye", name:"Bullseye", color:"#b91c1c", sounds:[
+    { id:"bl_fanfare", label:"Fanfare", em:"🎯", fn:(c,o)=>{ seq(c,o,[523,659,784,1047],.12,"triangle",.3,.3); tone(c,o,{f:1047,t:.5,d:.9,type:"triangle",g:.3}); tone(c,o,{f:784,t:.5,d:.9,type:"triangle",g:.2}); } },
+    { id:"bl_bell", label:"Bell", em:"🔔", fn:(c,o)=>{ tone(c,o,{f:1180,d:1.6,g:.3}); tone(c,o,{f:2360,d:1,g:.1}); tone(c,o,{f:3100,d:.6,g:.05}); } },
+    { id:"bl_wrong", label:"Not this time", em:"👎", fn:(c,o)=>seq(c,o,[330,262,196],.2,"sawtooth",.3,.22) }
+  ]},
+  { id:"fortunes", name:"Family Fortunes", color:"#15803d", sounds:[
+    { id:"ff_x", label:"Big X", em:"✖️", fn:(c,o)=>{ tone(c,o,{f:120,d:.4,type:"square",g:.28}); tone(c,o,{f:120,t:.5,d:.55,type:"square",g:.28}); } },
+    { id:"ff_ding", label:"Ding!", em:"💡", fn:(c,o)=>{ tone(c,o,{f:1046,d:.7,g:.3}); tone(c,o,{f:1046,t:.25,d:.7,g:.3}); } },
+    { id:"ff_top", label:"Top answer", em:"🏆", fn:(c,o)=>{ seq(c,o,[392,523,659,784,1047],.13,"triangle",.4,.3); tone(c,o,{f:1047,t:.7,d:1.1,type:"triangle",g:.3}); } }
+  ]},
+  { id:"gadgets", name:"Alexa & gadgets", color:"#0e7490", sounds:[
+    { id:"al_wake", label:"Wake-up chime", em:"🔵", fn:(c,o)=>{ tone(c,o,{f:660,f2:880,d:.16,g:.3}); tone(c,o,{f:880,f2:1320,t:.14,d:.24,g:.3}); } },
+    { id:"al_off", label:"Went offline", em:"📡", fn:(c,o)=>{ seq(c,o,[880,740,587,440],.16,"sine",.22,.3); } },
+    { id:"al_on", label:"Back online", em:"📶", fn:(c,o)=>{ seq(c,o,[440,587,740,988],.12,"sine",.22,.3); } },
+    { id:"al_err", label:"Error blip", em:"⚠️", fn:(c,o)=>{ tone(c,o,{f:300,d:.12,type:"triangle",g:.3}); tone(c,o,{f:300,t:.2,d:.12,type:"triangle",g:.3}); } }
+  ]}
+];
+const defs = {};
+SHOWS.forEach(sh => sh.sounds.forEach(s => { defs[s.id] = Object.assign({}, s, { color: sh.color, show: sh.name }); }));
+
+/* ---------- state ---------- */
+let edit = false;
+let favs = new Set(lsGet("qsb-favs", []));
+let mine = lsGet("qsb-mine", []);   // [{id,label,cat}]  cat = show id, or empty for My own sounds
+let rates = lsGet("qsb-rates", {});   // id -> speed/pitch multiplier
+let hidden = new Set(lsGet("qsb-hidden", []));   // built-in buttons the grown-up has removed
+let panel = null;                     // id whose speed panel is open
+const imgs = new Map();               // id -> picture (data URL)
+let rec = null, recTimer = null, fileTarget = null;
+let icons = lsGet("qsb-icons", {});   // id -> emoji chosen by the grown-up
+let pick = null;                      // id whose icon picker is open
+const MINE_COLOR = "#475569";
+const EMOJIS = ["🎵","🎤","🔔","🎯","🏆","⭐","🎉","🎈","🚀","🔥","💥","⚡","🎲","🧩","🧠","❓","❗","✅","❌","👏","👍","😀","😂","😱","🤖","🐶","🐱","🦄","🌈","🍕","🚗","📺","⏱️","⏰","📡","🔴","🔵","🟢","🟡","🎹","🥁","🎸","🎺","📢"];
+function info(id){
+  let base = defs[id];
+  if(!base){
+    const m = mine.find(x => x.id === id);
+    if(!m) return null;
+    base = { id:m.id, label:m.label, em:"🎵", color:MINE_COLOR, isMine:true };
+  }
+  return icons[id] ? Object.assign({}, base, { em: icons[id] }) : base;
+}
+function firstEmoji(t){
+  t = (t || "").trim(); if(!t) return "";
+  try{ if(window.Intl && Intl.Segmenter){ return new Intl.Segmenter(undefined, {granularity:"grapheme"}).segment(t)[Symbol.iterator]().next().value.segment; } }catch(e){}
+  return Array.from(t)[0];
+}
+
+/* ---------- playback ---------- */
+function play(id){
+  const c = ensureCtx();
+  if(c.state === "suspended") c.resume();
+  const bus = c.createGain(); bus.connect(master); active.add(bus);
+  const done = () => { try{ bus.disconnect(); }catch(e){} active.delete(bus); };
+  const buf = custom.get(id);
+  if(buf){
+    const s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value = rates[id] || 1; s.connect(bus); s.start(); s.onended = done;
+  } else if(defs[id]){
+    RATE = rates[id] || 1; defs[id].fn(c, bus); setTimeout(done, Math.ceil(11500 / RATE)); RATE = 1;
+  } else {
+    done(); toast("No sound yet. Turn on Grown-up mode, then 🎤 or 📁.");
+  }
+}
+function stopAll(){
+  if(!ctx) return;
+  active.forEach(b => { try{ b.gain.setTargetAtTime(0, ctx.currentTime, 0.02); setTimeout(() => { try{ b.disconnect(); }catch(e){} }, 200); }catch(e){} });
+  active.clear();
+}
+
+/* ---------- toast ---------- */
+let tt = null;
+function toast(msg){
+  const el = document.getElementById("toast"); el.textContent = msg; el.classList.add("show");
+  clearTimeout(tt); tt = setTimeout(() => el.classList.remove("show"), 3600);
+}
+
+/* ---------- rendering ---------- */
+function cell(id){
+  const s = info(id); if(!s) return "";
+  const own = custom.has(id);
+  const noSound = s.isMine && !own;
+  let h = '<div class="cell"><button class="pad" style="--c:'+s.color+'" data-play="'+id+'">';
+  if(own) h += '<span class="own">my sound</span>';
+  h += (imgs.has(id) ? '<img class="pic" alt="" src="'+imgs.get(id)+'">' : '<span class="em" aria-hidden="true">'+s.em+'</span>')+'<span>'+esc(s.label)+'</span>';
+  if(noSound) h += '<span class="nosound">no sound yet</span>';
+  h += '</button>';
+  if(edit){
+    const isRec = rec && rec.id === id;
+    h += '<div class="tools">'
+      + '<button data-act="fav" data-id="'+id+'" aria-label="Favourite '+esc(s.label)+'">'+(favs.has(id)?'★':'☆')+'</button>'
+      + '<button data-act="rec" data-id="'+id+'" class="'+(isRec?'rec':'')+'" aria-label="Record sound for '+esc(s.label)+'">'+(isRec?'■ Stop':'🎤')+'</button>'
+      + '<button data-act="up" data-id="'+id+'" aria-label="Add audio file for '+esc(s.label)+'">📁</button>'
+      + (own ? '<button data-act="reset" data-id="'+id+'" aria-label="Remove my sound from '+esc(s.label)+'">↺</button>' : '')
+      + '<button data-act="icon" data-id="'+id+'" aria-label="Change icon for '+esc(s.label)+'">🙂</button>'
+      + '<button data-act="speed" data-id="'+id+'" aria-label="Speed and pitch for '+esc(s.label)+'">🎚</button>'
+      + (s.isMine ? '<button data-act="del" data-id="'+id+'" aria-label="Delete button '+esc(s.label)+'">🗑</button>'
+                  : '<button data-act="hide" data-id="'+id+'" aria-label="Remove button '+esc(s.label)+'">🗑</button>')
+      + '</div>';
+    if(panel === id){
+      const r = rates[id] || 1;
+      h += '<div class="picker ratebox"><label><span>Speed and pitch</span><output>'+r.toFixed(2)+'×</output></label>'
+        + '<input class="rate" type="range" min="0.5" max="2" step="0.05" value="'+r+'" data-id="'+id+'" aria-label="Speed and pitch">'
+        + '<p class="hint">Lower is slower and deeper. Higher is faster and squeakier. Let go of the slider to hear it.</p>'
+        + '<div class="emtype"><button data-act="tryrate" data-id="'+id+'">▶ Try it</button>'
+        + (rates[id] ? '<button data-act="resetrate" data-id="'+id+'">Back to normal</button>' : '') + '</div></div>';
+    }
+    if(pick === id){
+      h += '<div class="picker"><div class="emgrid">'
+        + EMOJIS.map(e => '<button data-act="setem" data-id="'+id+'" data-em="'+e+'" aria-label="Use '+e+'">'+e+'</button>').join("")
+        + '</div><div class="emtype"><input class="emin" maxlength="8" placeholder="Or type any emoji" aria-label="Type an emoji">'
+        + '<button data-act="useem" data-id="'+id+'">Use</button></div>'
+        + '<button class="emreset" data-act="pic" data-id="'+id+'">🖼 Use a picture instead</button>'
+        + (imgs.has(id) ? '<button class="emreset" data-act="rmpic" data-id="'+id+'">Remove picture</button>' : '')
+        + (icons[id] ? '<button class="emreset" data-act="resetem" data-id="'+id+'">Back to original icon</button>' : '')
+        + '</div>';
+    }
+  }
+  return h + '</div>';
+}
+function adder(cat, ph){
+  return '<div class="adder"><input class="newname" maxlength="24" placeholder="'+esc(ph)+'" aria-label="'+esc(ph)+'"><button data-act="add" data-cat="'+cat+'">Add button</button></div>';
+}
+function esc(t){ return String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function render(){
+  const app = document.getElementById("app");
+  let h = "";
+  const favList = [...favs].filter(id => info(id) && !hidden.has(id));
+  if(favList.length || edit){
+    h += '<section style="--c:#eab308"><h2>Favourites</h2>';
+    h += favList.length ? '<div class="grid">'+favList.map(cell).join("")+'</div>'
+                        : '<p class="empty">Nothing pinned yet. Tap ☆ on any sound to put it here.</p>';
+    h += '</section>';
+  }
+  SHOWS.forEach(sh => {
+    const ids = sh.sounds.map(s => s.id).filter(id => !hidden.has(id)).concat(mine.filter(m => m.cat === sh.id).map(m => m.id));
+    h += '<section style="--c:'+sh.color+'"><h2>'+esc(sh.name)+'</h2>';
+    if(ids.length) h += '<div class="grid">'+ids.map(cell).join("")+'</div>';
+    if(edit) h += adder(sh.id, "Add a button to "+sh.name+", e.g. Theme music");
+    h += '</section>';
+  });
+  const loose = mine.filter(m => !m.cat);
+  if(loose.length || edit){
+    h += '<section style="--c:'+MINE_COLOR+'"><h2>My own sounds</h2>';
+    if(loose.length) h += '<div class="grid">'+loose.map(m => cell(m.id)).join("")+'</div>';
+    if(edit) h += adder("", "Name a new button");
+    h += '</section>';
+  }
+  if(edit) h += '<section style="--c:#0e7490"><h2>Back up or move</h2><p class="note">Save everything (sounds, pictures, icons, speeds, your own buttons) to a file, then load it on another device or at a new address.</p><div class="adder"><button data-act="export">Save my sounds</button><button data-act="import">Load my sounds</button></div></section>';
+  if(edit && hidden.size) h += '<button class="editbtn restore" data-act="restore">Bring back '+hidden.size+' removed button'+(hidden.size>1?'s':'')+'</button>';
+  app.innerHTML = h;
+  document.getElementById("editnote").hidden = !edit;
+  const eb = document.getElementById("edit");
+  eb.setAttribute("aria-pressed", edit ? "true" : "false");
+  eb.textContent = edit ? "Done" : "Grown-up mode";
+}
+
+/* ---------- events ---------- */
+const app = document.getElementById("app");
+app.addEventListener("pointerdown", e => {
+  const b = e.target.closest("[data-play]"); if(!b) return;
+  b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 140);
+  b.dataset.fired = "1"; setTimeout(() => { delete b.dataset.fired; }, 400);
+  play(b.dataset.play);
+});
+app.addEventListener("click", e => {
+  const b = e.target.closest("[data-play]");
+  if(b){ if(e.detail === 0) play(b.dataset.play); return; }   // keyboard activation only
+  const t = e.target.closest("[data-act]");
+  if(t){ act(t.dataset.act, t.dataset.id, t); return; }
+});
+app.addEventListener("input", e => {
+  if(e.target.classList.contains("rate")){
+    const v = parseFloat(e.target.value); rates[e.target.dataset.id] = v; lsSet("qsb-rates", rates);
+    const o = e.target.parentElement.querySelector("output"); if(o) o.textContent = v.toFixed(2) + "×";
+  }
+});
+app.addEventListener("change", e => {
+  if(e.target.classList.contains("rate")) play(e.target.dataset.id);
+});
+app.addEventListener("keydown", e => {
+  if(e.target.classList && e.target.classList.contains("newname") && e.key === "Enter"){
+    const b = e.target.parentElement.querySelector("[data-act=add]"); if(b) b.click();
+  }
+  if(e.target.classList && e.target.classList.contains("emin") && e.key === "Enter"){
+    const b = e.target.parentElement.querySelector("[data-act=useem]"); if(b) b.click();
+  }
+});
+
+document.getElementById("stop").addEventListener("click", stopAll);
+document.getElementById("vol").addEventListener("input", e => { setVol(e.target.value); lsSet("qsb-vol", e.target.value); });
+document.getElementById("edit").addEventListener("click", () => { edit = !edit; render(); });
+document.getElementById("backupfile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if(f) await importAll(f);
+});
+document.getElementById("imgfile").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if(f && fileTarget) await setPic(fileTarget, f);
+});
+document.getElementById("file").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if(f && fileTarget) await setClip(fileTarget, f);
+});
+
+function act(a, id, el){
+  if(a === "icon"){ pick = (pick === id) ? null : id; panel = null; render(); }
+  else if(a === "speed"){ panel = (panel === id) ? null : id; pick = null; render(); }
+  else if(a === "tryrate") play(id);
+  else if(a === "resetrate"){ delete rates[id]; lsSet("qsb-rates", rates); render(); }
+  else if(a === "pic"){ fileTarget = id; document.getElementById("imgfile").click(); }
+  else if(a === "rmpic"){ imgs.delete(id); dbDel("img:" + id).catch(()=>{}); pick = null; render(); }
+  else if(a === "add") addButton(el);
+  else if(a === "export") exportAll();
+  else if(a === "import") document.getElementById("backupfile").click();
+  else if(a === "hide"){ hidden.add(id); favs.delete(id); lsSet("qsb-hidden", [...hidden]); lsSet("qsb-favs", [...favs]); render(); toast("Button removed. You can bring it back at the bottom of the page."); }
+  else if(a === "restore"){ hidden.clear(); lsSet("qsb-hidden", []); render(); }
+  else if(a === "setem"){ icons[id] = el.dataset.em; lsSet("qsb-icons", icons); pick = null; render(); }
+  else if(a === "useem"){
+    const v = firstEmoji(el.parentElement.querySelector("input").value);
+    if(!v){ toast("Type or paste an emoji first."); return; }
+    icons[id] = v; lsSet("qsb-icons", icons); pick = null; render();
+  }
+  else if(a === "resetem"){ delete icons[id]; lsSet("qsb-icons", icons); pick = null; render(); }
+  else if(a === "fav"){ favs.has(id) ? favs.delete(id) : favs.add(id); lsSet("qsb-favs", [...favs]); render(); }
+  else if(a === "rec") toggleRec(id);
+  else if(a === "up"){ fileTarget = id; document.getElementById("file").click(); }
+  else if(a === "reset"){ custom.delete(id); dbDel(id).catch(()=>{}); render(); toast("Back to the built-in sound."); }
+  else if(a === "del"){
+    custom.delete(id); dbDel(id).catch(()=>{}); imgs.delete(id); dbDel("img:" + id).catch(()=>{});
+    mine = mine.filter(m => m.id !== id); favs.delete(id); delete icons[id]; delete rates[id];
+    lsSet("qsb-mine", mine); lsSet("qsb-favs", [...favs]); lsSet("qsb-icons", icons); lsSet("qsb-rates", rates); render();
+  }
+}
+function addButton(btn){
+  const inp = btn.parentElement.querySelector("input"); const name = (inp.value || "").trim();
+  if(!name){ toast("Type a name for the button first."); return; }
+  mine.push({ id:"my_" + Date.now().toString(36), label:name, cat:btn.dataset.cat || "" });
+  lsSet("qsb-mine", mine); render();
+  toast("Button added. Tap 🎤 or 📁 to give it a sound.");
+}
+
+function blobToDataURL(b){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); }); }
+async function exportAll(){
+  try{
+    let rows = []; try{ rows = await dbAll(); }catch(e){}
+    const items = [];
+    for(const [k, v] of rows){
+      if(typeof v === "string") items.push({ k:k, kind:"img", data:v });
+      else items.push({ k:k, kind:"audio", data: await blobToDataURL(v) });
+    }
+    const out = { app:"quiz-soundboard", v:1, favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], items:items };
+    const blob = new Blob([JSON.stringify(out)], { type:"application/json" });
+    const dl = await (window.claude && window.claude.use ? window.claude.use("downloads") : null);
+    if(dl){ await dl.save({ filename:"caleb-soundboard-backup.json", data:blob }); }
+    else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "caleb-soundboard-backup.json";
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    toast("Backup saved: caleb-soundboard-backup.json");
+  }catch(e){
+    if(e && e.code === "declined") return;
+    toast("Couldn't save the backup here. Try opening the soundboard in your browser.");
+  }
+}
+async function importAll(file){
+  try{
+    const d = JSON.parse(await file.text());
+    if(!d || d.app !== "quiz-soundboard") throw new Error("not a backup");
+    (d.favs || []).forEach(x => favs.add(x));
+    (d.hidden || []).forEach(x => hidden.add(x));
+    (d.mine || []).forEach(m => { if(!mine.some(x => x.id === m.id)) mine.push(m); });
+    Object.assign(icons, d.icons || {}); Object.assign(rates, d.rates || {});
+    lsSet("qsb-favs", [...favs]); lsSet("qsb-hidden", [...hidden]); lsSet("qsb-mine", mine); lsSet("qsb-icons", icons); lsSet("qsb-rates", rates);
+    const c = ensureCtx();
+    for(const it of (d.items || [])){
+      try{
+        if(it.kind === "img"){ imgs.set(it.k.slice(4), it.data); await dbPut(it.k, it.data).catch(()=>{}); }
+        else { const blob = await (await fetch(it.data)).blob(); custom.set(it.k, await c.decodeAudioData(await blob.arrayBuffer())); await dbPut(it.k, blob).catch(()=>{}); }
+      }catch(e){}
+    }
+    render(); toast("Loaded. Everything from the backup is back.");
+  }catch(e){ toast("That doesn't look like a soundboard backup file."); }
+}
+
+async function setPic(id, file){
+  try{
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const max = 256, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(url);
+    const data = cv.toDataURL("image/png");
+    imgs.set(id, data); pick = null;
+    try{ await dbPut("img:" + id, data); }catch(e){ toast("Saved for now, but this browser won't keep it after closing."); }
+    render();
+  }catch(e){ toast("Couldn't read that picture. Try a jpg or png."); }
+}
+
+async function setClip(id, blob){
+  try{
+    const c = ensureCtx();
+    const ab = await blob.arrayBuffer();
+    const buf = await c.decodeAudioData(ab.slice(0));
+    custom.set(id, buf);
+    try{ await dbPut(id, blob); }catch(e){ toast("Saved for now, but this browser won't keep it after closing."); }
+    render(); play(id);
+  }catch(e){
+    toast("Couldn't read that audio. Try an mp3, m4a or wav file.");
+  }
+}
+
+async function toggleRec(id){
+  if(rec){ rec.mr.stop(); return; }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+    const mr = new MediaRecorder(stream), chunks = [];
+    rec = { id:id, mr:mr };
+    mr.ondataavailable = ev => { if(ev.data && ev.data.size) chunks.push(ev.data); };
+    mr.onstop = async () => {
+      clearTimeout(recTimer); stream.getTracks().forEach(t => t.stop());
+      const rid = rec ? rec.id : id; rec = null;
+      const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+      if(blob.size) await setClip(rid, blob); else render();
+    };
+    mr.start(); render();
+    toast("Recording… hold the phone close to the TV, then tap Stop.");
+    recTimer = setTimeout(() => { if(mr.state === "recording") mr.stop(); }, 8000);
+  }catch(e){
+    rec = null; render();
+    toast("The microphone is blocked here (common inside an app). Try opening the link in your phone's browser, or use 📁 to add a recording instead.");
+  }
+}
+
+/* ---------- start ---------- */
+(async function init(){
+  const v = lsGet("qsb-vol", null); if(v != null) document.getElementById("vol").value = v;
+  render();
+  try{
+    const rows = await dbAll();
+    if(rows.length){
+      const c = ensureCtx();
+      for(const [k, val] of rows){
+        if(k.indexOf("img:") === 0){ imgs.set(k.slice(4), val); continue; }
+        try{ custom.set(k, await c.decodeAudioData((await val.arrayBuffer()).slice(0))); }catch(e){}
+      }
+      render();
+    }
+  }catch(e){ /* storage unavailable: built-in sounds still work */ }
+})();
+
+})();
+</script>
+</body>
+</html>
