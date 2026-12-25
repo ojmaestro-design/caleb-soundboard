@@ -333,6 +333,9 @@ body.sheetopen{overflow:hidden}
 #app.single > section{margin-top:6px}
 .cellbar .editlink{white-space:nowrap; padding:0 4px}
 .mv{min-width:44px; padding:0}
+.seccolor{margin:0 0 14px}
+.seccolor .swatches{margin-bottom:8px}
+.seccolor .sw{width:42px; height:42px}
 </style>
 </head>
 <body>
@@ -601,6 +604,9 @@ let skin = lsGet("qsb-skin", "classic");
 let overlapAll = !!lsGet("qsb-overlap", false);
 let locked = !!lsGet("qsb-locked", false);
 let tab = lsGet("qsb-tab", "");
+let secColors = lsGet("qsb-seccolors", {});   // section id -> colour chosen for it
+const PALETTE = ["#b91c1c","#c2410c","#a16207","#4d7c0f","#15803d","#0f766e","#0369a1","#1d4ed8","#6d28d9","#be185d","#475569","#1f2937"];
+const showOf = {}; SHOWS.forEach(sh => sh.sounds.forEach(s => { showOf[s.id] = sh.id; }));
 const SKINS = [
   { id:"classic", name:"Classic", dot:"#f4f1e8", bar:"#f4f1e8" },
   { id:"mario", name:"Mario", dot:"#e52521", bar:"#e52521" },
@@ -619,9 +625,9 @@ function persist(){
   lsSet("qsb-hidden", [...hidden]); lsSet("qsb-icons", icons); lsSet("qsb-labels", labels);
   lsSet("qsb-hidebuiltin", hideBuiltin); lsSet("qsb-cats", cats); lsSet("qsb-shape", shape);
   lsSet("qsb-modes", modes); lsSet("qsb-layers", [...layers]); lsSet("qsb-vols", vols); lsSet("qsb-order", order);
-  lsSet("qsb-skin", skin); lsSet("qsb-overlap", overlapAll); lsSet("qsb-locked", locked); lsSet("qsb-tab", tab);
+  lsSet("qsb-seccolors", secColors); lsSet("qsb-skin", skin); lsSet("qsb-overlap", overlapAll); lsSet("qsb-locked", locked); lsSet("qsb-tab", tab);
 }
-const allSections = () => SHOWS.map(s => ({ id:s.id, name:s.name, color:s.color, custom:false })).concat(cats.map(c => ({ id:c.id, name:c.name, color:c.color, custom:true })));
+const allSections = () => SHOWS.map(s => ({ id:s.id, name:s.name, color:secColors[s.id] || s.color, custom:false })).concat(cats.map(c => ({ id:c.id, name:c.name, color:c.color, custom:true })));
 function showColor(cat){ const sh = allSections().find(s => s.id === cat); return sh ? sh.color : MINE_COLOR; }
 function nextSwatch(){ return SWATCHES.find(c => !cats.some(x => x.color === c)) || SWATCHES[cats.length % SWATCHES.length]; }
 function swatchHTML(sel){
@@ -638,6 +644,7 @@ function info(id){
   const o = Object.assign({}, base);
   if(labels[id]) o.label = labels[id];
   if(icons[id]) o.em = icons[id];
+  if(defs[id] && secColors[showOf[id]]) o.color = secColors[showOf[id]];
   return o;
 }
 function isShown(id){
@@ -781,6 +788,12 @@ function sectionHTML(m){
     inner += '<div class="sectools"><input class="field secname" id="rn_'+m.key+'" value="'+esc(m.name)+'" maxlength="24" aria-label="Section name">'
       + '<button data-act="rensec" data-id="'+m.key+'">Rename</button>'
       + '<button class="warn" data-act="delsec" data-id="'+m.key+'">Remove section</button></div>';
+  }
+  if(edit && m.key !== "fav" && m.key !== "mine"){
+    const cur = m.color.toLowerCase();
+    inner += '<div class="seccolor"><span class="lbl" id="scl_'+m.key+'">Colour of this section</span><div class="swatches" role="group" aria-labelledby="scl_'+m.key+'">'
+      + PALETTE.map((c, i) => '<button type="button" class="sw" data-act="setcolor" data-id="'+m.key+'" data-c="'+c+'" style="background:'+c+'" aria-label="Colour '+(i+1)+'" aria-pressed="'+(c === cur)+'"></button>').join("")
+      + '</div>' + (!m.custom && secColors[m.key] ? '<button class="plain" data-act="resetcolor" data-id="'+m.key+'" type="button">Back to the original colour</button>' : '') + '</div>';
   }
   if(m.ids.length) inner += '<div class="grid">'+m.ids.map((id, i) => cell(id, m.key, i, m.ids.length)).join("")+'</div>';
   if(edit && m.key !== "fav"){
@@ -1123,7 +1136,7 @@ function drawWave(){
 }
 function updateIconUI(){
   if(!D) return;
-  const color = D.builtin ? defs[D.id].color : (D.cat === "__new" ? D.newColor : showColor(D.cat));
+  const color = D.builtin ? info(D.id).color : (D.cat === "__new" ? D.newColor : showColor(D.cat));
   const p = $("prevPad"); p.style.setProperty("--c", color);
   p.innerHTML = (D.pic ? '<img alt="" src="'+esc(D.pic)+'">' : '<span class="em">'+esc(D.emoji)+'</span>')
     + '<span class="pl">'+esc($("nameIn").value.trim() || "Name")+'</span>';
@@ -1293,7 +1306,7 @@ async function exportAll(){
       if(typeof v === "string") items.push({ k:k, kind:"img", data:v });
       else items.push({ k:k, kind:"audio", data: await blobToDataURL(v) });
     }
-    const out = { app:"quiz-soundboard", v:2, favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], labels:labels, hideBuiltin:hideBuiltin, cats:cats, shape:shape, modes:modes, layers:[...layers], vols:vols, order:order, skin:skin, overlap:overlapAll, items:items };
+    const out = { app:"quiz-soundboard", v:2, favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], labels:labels, hideBuiltin:hideBuiltin, cats:cats, shape:shape, modes:modes, layers:[...layers], vols:vols, order:order, skin:skin, overlap:overlapAll, secColors:secColors, items:items };
     const blob = new Blob([JSON.stringify(out)], { type:"application/json" });
     const dl = await (window.claude && window.claude.use ? window.claude.use("downloads") : null);
     if(dl){ await dl.save({ filename:"caleb-soundboard-backup.json", data:blob }); }
@@ -1321,6 +1334,7 @@ async function importAll(file){
     if(d.shape === "round" || d.shape === "square") shape = d.shape;
     Object.assign(modes, d.modes || {}); Object.assign(vols, d.vols || {}); Object.assign(order, d.order || {});
     (d.layers || []).forEach(x => layers.add(x));
+    Object.keys(d.secColors || {}).forEach(k => { if(/^#[0-9a-f]{6}$/i.test(d.secColors[k])) secColors[k] = d.secColors[k]; });
     if(SKINS.some(k => k.id === d.skin)) skin = d.skin;
     if(typeof d.overlap === "boolean") overlapAll = d.overlap;
     persist();
@@ -1397,6 +1411,12 @@ appEl.addEventListener("click", e => {
   else if(a === "toggleshape"){ shape = shape === "round" ? "square" : "round"; persist(); render(); }
   else if(a === "toggleoverlap"){ overlapAll = !overlapAll; persist(); render(); }
   else if(a === "skin"){ skin = t.dataset.skin; applySkin(); persist(); render(); }
+  else if(a === "setcolor"){
+    const sid = t.dataset.id, c = t.dataset.c, cc = cats.find(x => x.id === sid);
+    if(cc) cc.color = c; else secColors[sid] = c;
+    persist(); render();
+  }
+  else if(a === "resetcolor"){ delete secColors[t.dataset.id]; persist(); render(); }
   else if(a === "mv") moveCell(t.dataset.key, t.dataset.id, parseInt(t.dataset.dir, 10));
   else if(a === "addsection"){
     const inp = $("secName"), name = (inp.value || "").trim();
