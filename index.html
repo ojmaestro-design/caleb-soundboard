@@ -391,7 +391,7 @@ body.editmode .bar .vol{display:flex}
 <nav class="tabs" id="tabs" aria-label="Shows" hidden></nav>
 
 <main id="main">
-  <p class="note" id="editnote" hidden>To move a button: tap its ⠿ dots (it lights up), then tap the button it should go next to. Or hold the dots and drag. The ◀ ▶ arrows work too. Tap ✎ Edit to move a button to another section or copy it there.</p>
+  <p class="note" id="editnote" hidden>To move a button: drag the whole button to where you want it. Or tap its ⠿ dots, then tap the button it should go next to. The ◀ ▶ arrows work too. Tap ✎ Edit to move a button to another section or copy it there.</p>
   <div id="app"></div>
 </main>
 
@@ -1538,17 +1538,21 @@ function pitchHome(){
 /* drag a button by its grip to reorder it */
 let drag = null;
 document.addEventListener("pointerdown", e => {
-  const g = e.target.closest && e.target.closest(".grip"); if(!g || !edit) return;
-  e.preventDefault(); try{ getSelection().removeAllRanges(); }catch(err){}
-  const cell = g.closest(".cell");
-  drag = { cell:cell, grid:cell.parentElement, key:g.dataset.key, pid:e.pointerId, x:e.clientX, y:e.clientY, moved:false };
-  cell.classList.add("dragging"); document.body.classList.add("dragmode");
-  try{ g.setPointerCapture(e.pointerId); }catch(err){}
+  if(!edit || pick) return;
+  const g = e.target.closest && e.target.closest(".grip");
+  const pd = !g && e.target.closest && e.target.closest(".cell .pad");
+  if(!g && !pd) return;
+  const cell = (g || pd).closest(".cell"); if(!cell) return;
+  if(g){ e.preventDefault(); try{ getSelection().removeAllRanges(); }catch(err){} }
+  drag = { cell:cell, grid:cell.parentElement, key:cell.dataset.key || (cell.querySelector(".grip")||{dataset:{}}).dataset.key, pid:e.pointerId, x:e.clientX, y:e.clientY, moved:false, fromPad:!!pd };
+  if(g){ cell.classList.add("dragging"); document.body.classList.add("dragmode"); }
+  try{ (g || pd).setPointerCapture(e.pointerId); }catch(err){}
 });
 document.addEventListener("pointermove", e => {
   if(!drag) return;
   e.preventDefault();
-  if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y) > 10) drag.moved = true;
+  if(!drag.moved && Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y) > 10){ drag.moved = true; if(drag.fromPad){ drag.cell.classList.add("dragging"); document.body.classList.add("dragmode"); try{ getSelection().removeAllRanges(); }catch(err){} stopAll && stopAll(); } }
+  if(!drag.moved) return;
   const top = $("bar").getBoundingClientRect().bottom + 70;
   if(e.clientY < top) window.scrollBy(0, -14); else if(e.clientY > innerHeight - 90) window.scrollBy(0, 14);
   const el = document.elementFromPoint(e.clientX, e.clientY), over = el && el.closest ? el.closest(".cell") : null;
@@ -1567,6 +1571,7 @@ function endDrag(e){
   if(!drag) return;
   const d = drag; drag = null;
   document.body.classList.remove("dragmode");
+  if(!d.moved && d.fromPad) return;
   if(!d.moved && e && e.type === "pointerup"){
     /* a plain tap: pick the button up, then tap where it should go */
     pick = { cell:d.cell, grid:d.grid, key:d.key };
