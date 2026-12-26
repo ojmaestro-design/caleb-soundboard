@@ -558,6 +558,15 @@ function tick(c, out, t, g, freq){
   src.connect(bp); bp.connect(gn); gn.connect(out);
   src.start(c.currentTime + t / RATE);
 }
+function nz(c, out, o){   // a short burst of filtered noise (drum bodies, hats, claps)
+  const t=(o.t||0)/RATE, d=(o.d||0.15)/RATE, len=Math.max(1,Math.floor(c.sampleRate*d));
+  const buf=c.createBuffer(1,len,c.sampleRate), x=buf.getChannelData(0);
+  for(let i=0;i<len;i++) x[i]=(Math.random()*2-1)*Math.pow(1-i/len,o.decay||3);
+  const src=c.createBufferSource(); src.buffer=buf;
+  const f=c.createBiquadFilter(); f.type=o.type||"bandpass"; f.frequency.value=(o.f||3000)*RATE; f.Q.value=o.q||0.8;
+  const g=c.createGain(); g.gain.value=o.g==null?0.5:o.g;
+  src.connect(f); f.connect(g); g.connect(out); src.start(c.currentTime+t);
+}
 const seq = (c,out,notes,step,type,d,g) => notes.forEach((f,i)=>tone(c,out,{f:f,t:i*step,d:d,type:type,g:g}));
 
 /* ---------- built-in sound-alikes ---------- */
@@ -593,6 +602,20 @@ const SHOWS = [
     { id:"al_off", label:"Went offline", em:"📡", fn:(c,o)=>{ seq(c,o,[880,740,587,440],.16,"sine",.22,.3); } },
     { id:"al_on", label:"Back online", em:"📶", fn:(c,o)=>{ seq(c,o,[440,587,740,988],.12,"sine",.22,.3); } },
     { id:"al_err", label:"Error blip", em:"⚠️", fn:(c,o)=>{ tone(c,o,{f:300,d:.12,type:"triangle",g:.3}); tone(c,o,{f:300,t:.2,d:.12,type:"triangle",g:.3}); } }
+  ]},
+  { id:"beats", name:"Beats", color:"#db2777", sounds:[
+    { id:"bt_kick", label:"Kick", em:"🥁", fn:(c,o)=>{ tone(c,o,{f:155,f2:42,d:.34,g:.9}); nz(c,o,{d:.02,f:2500,g:.25,decay:2}); } },
+    { id:"bt_snare", label:"Snare", em:"🪘", fn:(c,o)=>{ nz(c,o,{d:.22,f:1900,q:.5,g:.7,decay:2.5}); tone(c,o,{f:200,f2:140,d:.13,type:"triangle",g:.4}); } },
+    { id:"bt_hat", label:"Hi-hat", em:"🎩", fn:(c,o)=>{ nz(c,o,{d:.06,f:7000,type:"highpass",g:.4,decay:4}); } },
+    { id:"bt_open", label:"Open hat", em:"✨", fn:(c,o)=>{ nz(c,o,{d:.4,f:6500,type:"highpass",g:.3,decay:2}); } },
+    { id:"bt_clap", label:"Clap", em:"👏", fn:(c,o)=>{ [0,.013,.027].forEach(t=>nz(c,o,{t:t,d:.04,f:1500,q:.9,g:.6,decay:2})); nz(c,o,{t:.04,d:.22,f:1400,q:.7,g:.45,decay:3}); } },
+    { id:"bt_tomhi", label:"High tom", em:"🔵", fn:(c,o)=>{ tone(c,o,{f:240,f2:130,d:.3,g:.7}); } },
+    { id:"bt_tomlo", label:"Low tom", em:"🟣", fn:(c,o)=>{ tone(c,o,{f:150,f2:72,d:.42,g:.8}); } },
+    { id:"bt_bass", label:"Bass", em:"🔊", fn:(c,o)=>{ tone(c,o,{f:55,d:.6,g:.8}); tone(c,o,{f:55,d:.6,type:"sawtooth",g:.12}); } },
+    { id:"bt_scratch", label:"Scratch", em:"💿", fn:(c,o)=>{ tone(c,o,{f:300,f2:1300,d:.12,type:"sawtooth",g:.22}); tone(c,o,{f:1300,f2:260,t:.12,d:.14,type:"sawtooth",g:.22}); nz(c,o,{d:.26,f:3200,q:1.2,g:.18,decay:1}); } },
+    { id:"bt_siren", label:"Siren", em:"🚨", fn:(c,o)=>{ tone(c,o,{f:600,f2:1050,d:.4,type:"square",g:.13}); tone(c,o,{f:1050,f2:600,t:.4,d:.4,type:"square",g:.13}); } },
+    { id:"bt_horn", label:"Air horn", em:"📣", fn:(c,o)=>{ [440,554,659].forEach(f=>tone(c,o,{f:f,d:.85,type:"sawtooth",g:.13,a:.03})); } },
+    { id:"bt_chord", label:"Chord", em:"🎹", fn:(c,o)=>{ [262,330,392].forEach(f=>tone(c,o,{f:f,d:.4,type:"triangle",g:.22})); } }
   ]}
 ];
 const defs = {};
@@ -717,6 +740,7 @@ function markPlaying(){
     if(p.hasAttribute("aria-pressed")) p.setAttribute("aria-pressed", String(lit));
   });
 }
+const beatsDefault = id => showOf[id] === "beats" || (mine.find(m => m.id === id) || {}).cat === "beats";   // drums play over each other
 function startBuffer(v, buf, rate){
   const c = ensureCtx(), s = c.createBufferSource();
   v.base = rate; s.buffer = buf; s.playbackRate.value = rate * PITCH; s.loop = v.mode === "loop";
@@ -726,7 +750,7 @@ function play(id){
   const c = ensureCtx();
   if(c.state === "suspended") c.resume();
   const mode = modes[id] || "normal";
-  const layer = overlapAll || layers.has(id);
+  const layer = overlapAll || layers.has(id) || beatsDefault(id);
   if(mode !== "normal"){
     const same = [...voices].filter(v => v.id === id);
     if(same.length){ same.forEach(stopVoice); return; }       // pressing it again stops it
@@ -948,7 +972,7 @@ function openMaker(opts){
     emoji: s ? s.em : "🎵", emojiSet: !!icons[id], pic: imgs.get(id) || null,
     buf: existing, origBlob:null, hadSound: !!existing, start:0, end: existing ? existing.duration : 0,
     soundChanged:false, clearSound:false, rate: rates[id] || 1, fav: favs.has(id), peaks:null,
-    mode: modes[id] || "normal", layer: layers.has(id), vol: vols[id] == null ? 1 : vols[id]
+    mode: modes[id] || "normal", layer: layers.has(id) || beatsDefault(id), vol: vols[id] == null ? 1 : vols[id]
   };
   $("sheetTitle").textContent = isNew ? "Make a button" : "Edit button";
   $("nameIn").value = D.label;
