@@ -338,12 +338,13 @@ body.sheetopen{overflow:hidden}
 .seccolor .sw{width:42px; height:42px}
 
 /* ---- live pitch slider ---- */
-.pitchrow{display:flex; align-items:center; gap:10px; padding:10px 14px 0; max-width:980px; margin:0 auto}
-.pitchrow .pe{font-size:1.7rem; line-height:1}
+.pitchrow{order:6; flex:1 1 100%; display:flex; align-items:center; gap:10px; margin:0}
+.pitchrow .pe{font-size:1.5rem; line-height:1}
 .pslide{position:relative; flex:1; min-width:0}
 .pslide::after{content:""; position:absolute; left:50%; top:8px; bottom:8px; width:4px; margin-left:-2px; border-radius:2px; background:var(--fg); opacity:.3; pointer-events:none}
-.pslide input{position:relative; z-index:1; width:100%; height:52px; margin:0; accent-color:var(--accent); touch-action:pan-y}
+.pslide input{position:relative; z-index:1; width:100%; height:44px; margin:0; accent-color:var(--accent); touch-action:pan-y}
 .pitchrow .plain{flex:none}
+.pitchrow .plain{min-height:44px; padding:0 14px}
 </style>
 </head>
 <body>
@@ -359,12 +360,12 @@ body.sheetopen{overflow:hidden}
     <input id="vol" type="range" min="0" max="100" value="45" aria-label="Volume">
     <span aria-hidden="true">🔊</span>
   </label>
-</div>
-<div class="pitchrow" id="pitchrow">
+  <div class="pitchrow" id="pitchrow">
   <span aria-hidden="true" class="pe">🐢</span>
   <div class="pslide"><input id="pitch" type="range" min="-100" max="100" value="0" step="1" aria-label="Speed and pitch: slow and deep on the left, fast and squeaky on the right"></div>
   <span aria-hidden="true" class="pe">🐇</span>
   <button id="pitchReset" type="button" class="plain">Normal</button>
+</div>
 </div>
 <nav class="tabs" id="tabs" aria-label="Shows" hidden></nav>
 
