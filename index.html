@@ -345,6 +345,11 @@ body.sheetopen{overflow:hidden}
 .pslide input{position:relative; z-index:1; width:100%; height:44px; margin:0; accent-color:var(--accent); touch-action:pan-y}
 .pitchrow .plain{flex:none}
 .pitchrow .plain{min-height:44px; padding:0 14px}
+
+.bar .vol{display:none}
+body.editmode .bar .vol{display:flex}
+.make{flex:1 1 120px; font-size:.98rem; padding:10px 10px}
+.stop{padding:10px 14px}
 </style>
 </head>
 <body>
@@ -884,6 +889,7 @@ function render(){
   $("app").classList.toggle("single", tab !== "__all" && tab !== "__settings");
   document.body.classList.toggle("roundmode", shape === "round");
   document.body.classList.toggle("locked", locked);
+  document.body.classList.toggle("editmode", edit);
   $("editnote").hidden = !edit;
   const eb = $("edit");
   eb.setAttribute("aria-pressed", edit ? "true" : "false");
