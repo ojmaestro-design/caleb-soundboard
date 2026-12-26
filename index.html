@@ -649,6 +649,7 @@ let locked = !!lsGet("qsb-locked", false);
 let tab = lsGet("qsb-tab", "");
 let PITCH = 1;                           // live speed/pitch from the on-screen slider (always starts at normal)
 let spring = lsGet("qsb-spring", true);
+let secNames = lsGet("qsb-secnames", {});     // new names for the ready-made sections
 let secColors = lsGet("qsb-seccolors", {});   // section id -> colour chosen for it
 const PALETTE = ["#b91c1c","#c2410c","#a16207","#4d7c0f","#15803d","#0f766e","#0369a1","#1d4ed8","#6d28d9","#be185d","#475569","#1f2937"];
 const showOf = {}; SHOWS.forEach(sh => sh.sounds.forEach(s => { showOf[s.id] = sh.id; }));
@@ -670,9 +671,9 @@ function persist(){
   lsSet("qsb-hidden", [...hidden]); lsSet("qsb-icons", icons); lsSet("qsb-labels", labels);
   lsSet("qsb-hidebuiltin", hideBuiltin); lsSet("qsb-cats", cats); lsSet("qsb-shape", shape);
   lsSet("qsb-modes", modes); lsSet("qsb-layers", [...layers]); lsSet("qsb-vols", vols); lsSet("qsb-order", order);
-  lsSet("qsb-seccolors", secColors); lsSet("qsb-spring", spring); lsSet("qsb-skin", skin); lsSet("qsb-overlap", overlapAll); lsSet("qsb-locked", locked); lsSet("qsb-tab", tab);
+  lsSet("qsb-seccolors", secColors); lsSet("qsb-secnames", secNames); lsSet("qsb-spring", spring); lsSet("qsb-skin", skin); lsSet("qsb-overlap", overlapAll); lsSet("qsb-locked", locked); lsSet("qsb-tab", tab);
 }
-const allSections = () => SHOWS.map(s => ({ id:s.id, name:s.name, color:secColors[s.id] || s.color, custom:false })).concat(cats.map(c => ({ id:c.id, name:c.name, color:c.color, custom:true })));
+const allSections = () => SHOWS.map(s => ({ id:s.id, name:secNames[s.id] || s.name, color:secColors[s.id] || s.color, custom:false })).concat(cats.map(c => ({ id:c.id, name:c.name, color:c.color, custom:true })));
 function showColor(cat){ const sh = allSections().find(s => s.id === cat); return sh ? sh.color : MINE_COLOR; }
 function nextSwatch(){ return SWATCHES.find(c => !cats.some(x => x.color === c)) || SWATCHES[cats.length % SWATCHES.length]; }
 function swatchHTML(sel){
@@ -830,6 +831,10 @@ function sectionModels(){
 }
 function sectionHTML(m){
   let inner = "";
+  if(edit && !m.custom && m.key !== "fav" && m.key !== "mine"){
+    inner += '<div class="sectools"><input class="field secname" id="rn_'+m.key+'" value="'+esc(m.name)+'" maxlength="24" aria-label="Section name">'
+      + '<button data-act="rensec" data-id="'+m.key+'">Rename</button></div>';
+  }
   if(edit && m.custom){
     inner += '<div class="sectools"><input class="field secname" id="rn_'+m.key+'" value="'+esc(m.name)+'" maxlength="24" aria-label="Section name">'
       + '<button data-act="rensec" data-id="'+m.key+'">Rename</button>'
@@ -1354,7 +1359,7 @@ async function exportAll(){
       if(typeof v === "string") items.push({ k:k, kind:"img", data:v });
       else items.push({ k:k, kind:"audio", data: await blobToDataURL(v) });
     }
-    const out = { app:"quiz-soundboard", v:2, favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], labels:labels, hideBuiltin:hideBuiltin, cats:cats, shape:shape, modes:modes, layers:[...layers], vols:vols, order:order, skin:skin, overlap:overlapAll, secColors:secColors, items:items };
+    const out = { app:"quiz-soundboard", v:2, favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], labels:labels, hideBuiltin:hideBuiltin, cats:cats, shape:shape, modes:modes, layers:[...layers], vols:vols, order:order, skin:skin, overlap:overlapAll, secColors:secColors, secNames:secNames, items:items };
     const blob = new Blob([JSON.stringify(out)], { type:"application/json" });
     const dl = await (window.claude && window.claude.use ? window.claude.use("downloads") : null);
     if(dl){ await dl.save({ filename:"caleb-soundboard-backup.json", data:blob }); }
@@ -1382,6 +1387,7 @@ async function importAll(file){
     if(d.shape === "round" || d.shape === "square") shape = d.shape;
     Object.assign(modes, d.modes || {}); Object.assign(vols, d.vols || {}); Object.assign(order, d.order || {});
     (d.layers || []).forEach(x => layers.add(x));
+    Object.keys(d.secNames || {}).forEach(k => { if(typeof d.secNames[k] === "string") secNames[k] = d.secNames[k].slice(0, 24); });
     Object.keys(d.secColors || {}).forEach(k => { if(/^#[0-9a-f]{6}$/i.test(d.secColors[k])) secColors[k] = d.secColors[k]; });
     if(SKINS.some(k => k.id === d.skin)) skin = d.skin;
     if(typeof d.overlap === "boolean") overlapAll = d.overlap;
@@ -1498,10 +1504,15 @@ appEl.addEventListener("click", e => {
     toast("Section added. Tap “＋ Add a button to " + name + "” to put a sound in it.");
   }
   else if(a === "rensec"){
-    const c = cats.find(x => x.id === t.dataset.id), name = ($("rn_" + t.dataset.id).value || "").trim();
-    if(!c) return;
-    if(!name){ toast("A section needs a name."); return; }
-    c.name = name; persist(); render(); toast("Renamed.");
+    const sid = t.dataset.id, c = cats.find(x => x.id === sid), name = ($("rn_" + sid).value || "").trim();
+    if(c){
+      if(!name){ toast("A section needs a name."); return; }
+      c.name = name;
+    } else if(SHOWS.some(s => s.id === sid)){
+      const orig = SHOWS.find(s => s.id === sid).name;
+      if(!name || name === orig){ delete secNames[sid]; } else secNames[sid] = name;
+    } else return;
+    persist(); render(); toast(!c && !name ? "Back to the original name." : "Renamed.");
   }
   else if(a === "delsec"){
     if(!t.classList.contains("armed")){
