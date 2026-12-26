@@ -391,7 +391,7 @@ body.editmode .bar .vol{display:flex}
 <nav class="tabs" id="tabs" aria-label="Shows" hidden></nav>
 
 <main id="main">
-  <p class="note" id="editnote" hidden>Hold the ⠿ dots on a button and drag it into place, or use the ◀ ▶ arrows. Tap ✎ Edit to move a button to another section or copy it there. The ⚙ Settings tab has more options.</p>
+  <p class="note" id="editnote" hidden>To move a button: tap its ⠿ dots (it lights up), then tap the button it should go next to. Or hold the dots and drag. The ◀ ▶ arrows work too. Tap ✎ Edit to move a button to another section or copy it there.</p>
   <div id="app"></div>
 </main>
 
@@ -1541,13 +1541,14 @@ document.addEventListener("pointerdown", e => {
   const g = e.target.closest && e.target.closest(".grip"); if(!g || !edit) return;
   e.preventDefault(); try{ getSelection().removeAllRanges(); }catch(err){}
   const cell = g.closest(".cell");
-  drag = { cell:cell, grid:cell.parentElement, key:g.dataset.key, pid:e.pointerId };
+  drag = { cell:cell, grid:cell.parentElement, key:g.dataset.key, pid:e.pointerId, x:e.clientX, y:e.clientY, moved:false };
   cell.classList.add("dragging"); document.body.classList.add("dragmode");
   try{ g.setPointerCapture(e.pointerId); }catch(err){}
 });
 document.addEventListener("pointermove", e => {
   if(!drag) return;
   e.preventDefault();
+  if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y) > 10) drag.moved = true;
   const top = $("bar").getBoundingClientRect().bottom + 70;
   if(e.clientY < top) window.scrollBy(0, -14); else if(e.clientY > innerHeight - 90) window.scrollBy(0, 14);
   const el = document.elementFromPoint(e.clientX, e.clientY), over = el && el.closest ? el.closest(".cell") : null;
@@ -1556,15 +1557,41 @@ document.addEventListener("pointermove", e => {
   if(kids.indexOf(over) > kids.indexOf(drag.cell)) drag.grid.insertBefore(drag.cell, over.nextSibling);
   else drag.grid.insertBefore(drag.cell, over);
 });
-function endDrag(){
+let pick = null;
+function commitOrder(grid, key){
+  const ids = [...grid.querySelectorAll(".cell")].map(c => c.dataset.cell);
+  const before = (sectionModels().find(x => x.key === key) || { ids:[] }).ids;
+  if(ids.join() !== before.join()){ order[key] = ids; persist(); toast("Moved."); }
+}
+function endDrag(e){
   if(!drag) return;
   const d = drag; drag = null;
-  d.cell.classList.remove("dragging"); document.body.classList.remove("dragmode");
-  const ids = [...d.grid.querySelectorAll(".cell")].map(c => c.dataset.cell);
-  const before = (sectionModels().find(x => x.key === d.key) || { ids:[] }).ids;
-  if(ids.join() !== before.join()){ order[d.key] = ids; persist(); toast("Moved."); }
+  document.body.classList.remove("dragmode");
+  if(!d.moved && e && e.type === "pointerup"){
+    /* a plain tap: pick the button up, then tap where it should go */
+    pick = { cell:d.cell, grid:d.grid, key:d.key };
+    toast("Picked up. Now tap the button it should go next to. Tap the dots again to cancel.");
+    return;
+  }
+  d.cell.classList.remove("dragging");
+  commitOrder(d.grid, d.key); render();
+}
+function dropPick(e){
+  if(!pick) return;
+  const p = pick, c = e.target.closest && e.target.closest(".cell");
+  if(!c) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  pick = null;
+  if(c !== p.cell && c.parentElement === p.grid){
+    const kids = [...p.grid.children];
+    if(kids.indexOf(c) > kids.indexOf(p.cell)) p.grid.insertBefore(p.cell, c.nextSibling); else p.grid.insertBefore(p.cell, c);
+    commitOrder(p.grid, p.key);
+  }
   render();
 }
+document.addEventListener("pointerdown", dropPick, true);
+/* iPad Safari: stop the page scrolling while a button is being dragged */
+document.addEventListener("touchmove", e => { if(drag) e.preventDefault(); }, { passive:false });
 document.addEventListener("pointerup", endDrag);
 document.addEventListener("pointercancel", endDrag);
 
