@@ -350,6 +350,22 @@ body.sheetopen{overflow:hidden}
 body.editmode .bar .vol{display:flex}
 .make{flex:1 1 120px; font-size:.98rem; padding:10px 10px}
 .stop{padding:10px 14px}
+
+/* ---- dragging buttons to reorder ---- */
+.cell{position:relative}
+.grip{
+  position:absolute; top:6px; left:6px; z-index:3; width:44px; height:44px; border-radius:50%;
+  display:grid; place-items:center; font-size:1.5rem; line-height:1; color:#fff; background:rgba(0,0,0,.45);
+  touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+.cell.dragging{opacity:.8; transform:scale(1.04); z-index:5; outline:3px dashed var(--fg); outline-offset:3px; border-radius:18px}
+.dragmode{cursor:grabbing; user-select:none; -webkit-user-select:none}
+#alsoList .check{margin:2px 0}
+.editmode .cell, .dragmode *{user-select:none; -webkit-user-select:none}
+.secopts{margin:0 0 14px; border:2px solid var(--line); border-radius:14px; padding:0 12px; background:var(--panel)}
+.secopts > summary{min-height:48px; display:flex; align-items:center; font-weight:700; cursor:pointer}
+.secopts[open]{padding-bottom:6px}
+.secopts[open] > summary{margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -375,7 +391,7 @@ body.editmode .bar .vol{display:flex}
 <nav class="tabs" id="tabs" aria-label="Shows" hidden></nav>
 
 <main id="main">
-  <p class="note" id="editnote" hidden>Tap ✎ Edit under a button to change it. Use ◀ Earlier and Later ▶ to move it. The ⚙ Settings tab has more options.</p>
+  <p class="note" id="editnote" hidden>Hold the ⠿ dots on a button and drag it into place, or use the ◀ ▶ arrows. Tap ✎ Edit to move a button to another section or copy it there. The ⚙ Settings tab has more options.</p>
   <div id="app"></div>
 </main>
 
@@ -440,6 +456,11 @@ body.editmode .bar .vol{display:flex}
         <div class="fieldrow" id="catRow">
           <label class="lbl" for="catSel">Put it under</label>
           <select class="field" id="catSel"></select>
+        </div>
+        <div class="fieldrow" id="alsoRow">
+          <span class="lbl" id="alsoLbl">Also show it under</span>
+          <div id="alsoList" role="group" aria-labelledby="alsoLbl"></div>
+          <p class="hint">Tick other sections to put a copy of this button there. It is the same button, so it keeps the same sound and settings.</p>
         </div>
         <div class="fieldrow" id="newCatRow" hidden>
           <label class="lbl" for="newCatName">Name of the new section</label>
@@ -664,9 +685,12 @@ let locked = !!lsGet("qsb-locked", false);
 let tab = lsGet("qsb-tab", "");
 let PITCH = 1;                           // live speed/pitch from the on-screen slider (always starts at normal)
 let spring = lsGet("qsb-spring", true);
+let placed = lsGet("qsb-placed", {});        // ready-made button id -> section it now lives in
+let alsoIn = lsGet("qsb-also", {});          // button id -> extra sections it is also shown in
 let secNames = lsGet("qsb-secnames", {});     // new names for the ready-made sections
 let secColors = lsGet("qsb-seccolors", {});   // section id -> colour chosen for it
 const PALETTE = ["#b91c1c","#c2410c","#a16207","#4d7c0f","#15803d","#0f766e","#0369a1","#1d4ed8","#6d28d9","#be185d","#475569","#1f2937"];
+const ALLB = SHOWS.flatMap(s => s.sounds.map(x => x.id));
 const showOf = {}; SHOWS.forEach(sh => sh.sounds.forEach(s => { showOf[s.id] = sh.id; }));
 const SKINS = [
   { id:"classic", name:"Classic", dot:"#f4f1e8", bar:"#f4f1e8" },
@@ -686,7 +710,7 @@ function persist(){
   lsSet("qsb-hidden", [...hidden]); lsSet("qsb-icons", icons); lsSet("qsb-labels", labels);
   lsSet("qsb-hidebuiltin", hideBuiltin); lsSet("qsb-cats", cats); lsSet("qsb-shape", shape);
   lsSet("qsb-modes", modes); lsSet("qsb-layers", [...layers]); lsSet("qsb-vols", vols); lsSet("qsb-order", order);
-  lsSet("qsb-seccolors", secColors); lsSet("qsb-secnames", secNames); lsSet("qsb-spring", spring); lsSet("qsb-skin", skin); lsSet("qsb-overlap", overlapAll); lsSet("qsb-locked", locked); lsSet("qsb-tab", tab);
+  lsSet("qsb-seccolors", secColors); lsSet("qsb-secnames", secNames); lsSet("qsb-placed", placed); lsSet("qsb-also", alsoIn); lsSet("qsb-spring", spring); lsSet("qsb-skin", skin); lsSet("qsb-overlap", overlapAll); lsSet("qsb-locked", locked); lsSet("qsb-tab", tab);
 }
 const allSections = () => SHOWS.map(s => ({ id:s.id, name:secNames[s.id] || s.name, color:secColors[s.id] || s.color, custom:false })).concat(cats.map(c => ({ id:c.id, name:c.name, color:c.color, custom:true })));
 function showColor(cat){ const sh = allSections().find(s => s.id === cat); return sh ? sh.color : MINE_COLOR; }
@@ -811,11 +835,11 @@ function orderIds(key, ids){
   const pos = id => { const i = o.indexOf(id); return i < 0 ? 1e6 : i; };
   return ids.map((id, i) => [id, i]).sort((a, b) => (pos(a[0]) - pos(b[0])) || (a[1] - b[1])).map(x => x[0]);
 }
-function cell(id, key, i, n){
+function cell(id, key, i, n, color){
   const s = info(id); if(!s) return "";
   const noSound = s.isMine && !custom.has(id);
   const sticky = (modes[id] || "normal") !== "normal";
-  let h = '<div class="cell"><button class="pad" style="--c:'+s.color+'" data-play="'+id+'"'+(sticky ? ' aria-pressed="false"' : '')+'>';
+  let h = '<div class="cell" data-cell="'+id+'">'+(edit ? '<div class="grip" data-id="'+id+'" data-key="'+key+'" title="Hold and drag to move" aria-hidden="true">⠿</div>' : '')+'<button class="pad" style="--c:'+(color || s.color)+'" data-play="'+id+'"'+(sticky ? ' aria-pressed="false"' : '')+'>';
   h += (imgs.has(id) ? '<img class="pic" alt="" src="'+esc(imgs.get(id))+'">' : '<span class="em" aria-hidden="true">'+esc(s.em)+'</span>') + '<span>'+esc(s.label)+'</span>';
   if(noSound) h += '<span class="nosound">no sound yet</span>';
   h += '</button>';
@@ -830,38 +854,53 @@ function cell(id, key, i, n){
 function section(color, name, inner){
   return '<section style="--c:'+color+'"><h2>'+esc(name)+'</h2>'+inner+'</section>';
 }
+function membersOf(key){   // every button shown under a section: those that live there, then copies
+  const secs = allSections(), valid = s => secs.some(x => x.id === s);
+  const home = [], extra = [];
+  ALLB.forEach(id => { if(isShown(id) && homeOf(id) === key) home.push(id); });
+  mine.forEach(m => { const h = (m.cat && valid(m.cat)) ? m.cat : "mine"; if(h === key) home.push(m.id); });
+  ALLB.concat(mine.map(m => m.id)).forEach(id => {
+    if(isShown(id) && !home.includes(id) && (alsoIn[id] || []).includes(key)) extra.push(id);
+  });
+  return home.concat(extra);
+}
+function homeOf(id){   // which section a ready-made button lives in
+  const p = placed[id];
+  if(p && (p === "mine" || allSections().some(s => s.id === p))) return p;
+  return showOf[id];
+}
 function sectionModels(){
   const out = [];
   const fl = orderIds("fav", [...favs].filter(id => info(id) && isShown(id)));
   if(fl.length) out.push({ key:"fav", name:"Favourites", color:"#eab308", ids:fl, custom:false });
   allSections().forEach(sh => {
-    const builtinIds = sh.custom ? [] : SHOWS.find(s => s.id === sh.id).sounds.map(s => s.id).filter(isShown);
-    const ids = orderIds(sh.id, builtinIds.concat(mine.filter(m => m.cat === sh.id).map(m => m.id)));
+    const ids = orderIds(sh.id, membersOf(sh.id));
     if(!ids.length && !edit) return;
     out.push({ key:sh.id, name:sh.name, color:sh.color, ids:ids, custom:sh.custom });
   });
-  const loose = orderIds("mine", mine.filter(m => !m.cat || !allSections().some(s => s.id === m.cat)).map(m => m.id));
+  const loose = orderIds("mine", membersOf("mine"));
   if(loose.length || edit) out.push({ key:"mine", name:"My own sounds", color:MINE_COLOR, ids:loose, custom:false });
   return out;
 }
 function sectionHTML(m){
-  let inner = "";
+  let inner = "", tools = "";
   if(edit && !m.custom && m.key !== "fav" && m.key !== "mine"){
-    inner += '<div class="sectools"><input class="field secname" id="rn_'+m.key+'" value="'+esc(m.name)+'" maxlength="24" aria-label="Section name">'
+    tools += '<div class="sectools"><input class="field secname" id="rn_'+m.key+'" value="'+esc(m.name)+'" maxlength="24" aria-label="Section name">'
       + '<button data-act="rensec" data-id="'+m.key+'">Rename</button></div>';
   }
   if(edit && m.custom){
-    inner += '<div class="sectools"><input class="field secname" id="rn_'+m.key+'" value="'+esc(m.name)+'" maxlength="24" aria-label="Section name">'
+    tools += '<div class="sectools"><input class="field secname" id="rn_'+m.key+'" value="'+esc(m.name)+'" maxlength="24" aria-label="Section name">'
       + '<button data-act="rensec" data-id="'+m.key+'">Rename</button>'
       + '<button class="warn" data-act="delsec" data-id="'+m.key+'">Remove section</button></div>';
   }
   if(edit && m.key !== "fav" && m.key !== "mine"){
     const cur = m.color.toLowerCase();
-    inner += '<div class="seccolor"><span class="lbl" id="scl_'+m.key+'">Colour of this section</span><div class="swatches" role="group" aria-labelledby="scl_'+m.key+'">'
+    tools += '<div class="seccolor"><span class="lbl" id="scl_'+m.key+'">Colour of this section</span><div class="swatches" role="group" aria-labelledby="scl_'+m.key+'">'
       + PALETTE.map((c, i) => '<button type="button" class="sw" data-act="setcolor" data-id="'+m.key+'" data-c="'+c+'" style="background:'+c+'" aria-label="Colour '+(i+1)+'" aria-pressed="'+(c === cur)+'"></button>').join("")
       + '</div>' + (!m.custom && secColors[m.key] ? '<button class="plain" data-act="resetcolor" data-id="'+m.key+'" type="button">Back to the original colour</button>' : '') + '</div>';
   }
-  if(m.ids.length) inner += '<div class="grid">'+m.ids.map((id, i) => cell(id, m.key, i, m.ids.length)).join("")+'</div>';
+  if(tools) inner += '<details class="secopts"><summary>Change this section&#39;s name or colour</summary>' + tools + '</details>';
+  if(m.ids.length) inner += '<div class="grid">'+m.ids.map((id, i) => cell(id, m.key, i, m.ids.length, m.key === "fav" ? null : m.color)).join("")+'</div>';
   if(edit && m.key !== "fav"){
     inner += m.key === "mine"
       ? '<button class="addhere" data-act="addhere" data-cat="">＋ Add a button here</button>'
@@ -995,7 +1034,8 @@ function openMaker(opts){
   const existing = custom.get(id) || null;
   D = {
     id:id, isNew:isNew, builtin:!!defs[id],
-    label: s ? s.label : "", cat: isNew ? (opts.cat || "") : (m ? (m.cat || "") : ""),
+    label: s ? s.label : "", cat: isNew ? (opts.cat || "") : (defs[id] ? (homeOf(id) === "mine" ? "" : homeOf(id)) : (m ? (m.cat || "") : "")),
+    also: new Set(alsoIn[id] || []),
     emoji: s ? s.em : "🎵", emojiSet: !!icons[id], pic: imgs.get(id) || null,
     buf: existing, origBlob:null, hadSound: !!existing, start:0, end: existing ? existing.duration : 0,
     soundChanged:false, clearSound:false, rate: rates[id] || 1, fav: favs.has(id), peaks:null,
@@ -1004,7 +1044,8 @@ function openMaker(opts){
   $("sheetTitle").textContent = isNew ? "Make a button" : "Edit button";
   $("nameIn").value = D.label;
   D.newColor = nextSwatch();
-  buildCatSel(D.cat); $("catRow").hidden = D.builtin;
+  D.origHome = D.cat === "" ? "mine" : D.cat;
+  buildCatSel(D.cat); buildAlso();
   $("newCatRow").hidden = true; $("newCatName").value = "";
   $("swatchSheet").innerHTML = swatchHTML(D.newColor);
   $("rateIn").value = D.rate; $("rateOut").textContent = D.rate.toFixed(2) + "×";
@@ -1023,6 +1064,12 @@ function openMaker(opts){
   $("sheet").querySelector(".sheetbody").scrollTop = 0;
   updateSoundUI(); updateIconUI();
   $("sheetTitle").focus();
+}
+function buildAlso(){
+  const home = D.cat === "" ? "mine" : D.cat;
+  const opts = allSections().map(s => ({ id:s.id, name:s.name })).concat([{ id:"mine", name:"My own sounds" }]).filter(o => o.id !== home);
+  $("alsoList").innerHTML = opts.map(o => '<label class="check"><input type="checkbox" data-also="'+esc(o.id)+'"'+(D.also.has(o.id) ? ' checked' : '')+'> '+esc(o.name)+'</label>').join("");
+  $("alsoRow").hidden = D.cat === "__new" || !opts.length;
 }
 function buildCatSel(sel){
   $("catSel").innerHTML = allSections().map(s => '<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("")
@@ -1204,7 +1251,7 @@ function drawWave(){
 }
 function updateIconUI(){
   if(!D) return;
-  const color = D.builtin ? info(D.id).color : (D.cat === "__new" ? D.newColor : showColor(D.cat));
+  const color = D.cat === "__new" ? D.newColor : showColor(D.cat);
   const p = $("prevPad"); p.style.setProperty("--c", color);
   p.innerHTML = (D.pic ? '<img alt="" src="'+esc(D.pic)+'">' : '<span class="em">'+esc(D.emoji)+'</span>')
     + '<span class="pl">'+esc($("nameIn").value.trim() || "Name")+'</span>';
@@ -1296,12 +1343,12 @@ async function saveDraft(){
   const name = $("nameIn").value.trim();
   if(!name){ toast("Give the button a name first."); $("nameIn").focus(); return; }
   if(R){ toast("Tap Done to finish the recording first."); return; }
-  if(!D.builtin && D.cat === "__new" && !$("newCatName").value.trim()){ toast("Name the new section first."); $("newCatName").focus(); return; }
+  if(D.cat === "__new" && !$("newCatName").value.trim()){ toast("Name the new section first."); $("newCatName").focus(); return; }
   saving = true; $("saveBtn").disabled = true;
   const id = D.id;
   try{
     ensureCtx();
-    if(!D.builtin && D.cat === "__new"){
+    if(D.cat === "__new"){
       const nc = { id:"cat_" + Date.now().toString(36), name:$("newCatName").value.trim(), color:D.newColor };
       cats.push(nc); D.cat = nc.id;
     }
@@ -1316,8 +1363,10 @@ async function saveDraft(){
       custom.set(id, out);
       try{ await dbPut(id, blob); }catch(e){ toast("Saved for now, but this browser won't keep the sound after closing."); }
     }
+    const homeKey = D.cat === "" ? "mine" : D.cat;
     if(D.builtin){
       if(name !== defs[id].label) labels[id] = name; else delete labels[id];
+      if(homeKey === showOf[id]) delete placed[id]; else placed[id] = homeKey;
     } else {
       const m = mine.find(x => x.id === id);
       if(m){ m.label = name; m.cat = D.cat; } else mine.push({ id:id, label:name, cat:D.cat });
@@ -1333,7 +1382,9 @@ async function saveDraft(){
     if(D.layer) layers.add(id); else layers.delete(id);
     if(Math.abs(D.vol - 1) < 0.001) delete vols[id]; else vols[id] = D.vol;
     rendered.clear();
-    if(!D.builtin) tab = D.cat || "mine";
+    const al = [...D.also].filter(x => x !== homeKey);
+    if(al.length) alsoIn[id] = al; else delete alsoIn[id];
+    if(!D.builtin || homeKey !== (D.origHome || homeKey)) tab = homeKey;
     if($("favIn").checked) favs.add(id); else favs.delete(id);
     persist();
     closeMaker(); render();
@@ -1359,7 +1410,7 @@ function armRemove(){
   }
   custom.delete(id); dbDel(id).catch(() => {}); imgs.delete(id); dbDel("img:" + id).catch(() => {});
   mine = mine.filter(m => m.id !== id); favs.delete(id); delete icons[id]; delete rates[id]; delete labels[id];
-  delete modes[id]; delete vols[id]; layers.delete(id);
+  delete modes[id]; delete vols[id]; layers.delete(id); delete alsoIn[id]; delete placed[id];
   Object.keys(order).forEach(k => { order[k] = order[k].filter(x => x !== id); });
   persist(); closeMaker(); render();
   toast("Button removed.");
@@ -1374,7 +1425,7 @@ async function exportAll(){
       if(typeof v === "string") items.push({ k:k, kind:"img", data:v });
       else items.push({ k:k, kind:"audio", data: await blobToDataURL(v) });
     }
-    const out = { app:"quiz-soundboard", v:2, favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], labels:labels, hideBuiltin:hideBuiltin, cats:cats, shape:shape, modes:modes, layers:[...layers], vols:vols, order:order, skin:skin, overlap:overlapAll, secColors:secColors, secNames:secNames, items:items };
+    const out = { app:"quiz-soundboard", v:2, favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], labels:labels, hideBuiltin:hideBuiltin, cats:cats, shape:shape, modes:modes, layers:[...layers], vols:vols, order:order, skin:skin, overlap:overlapAll, secColors:secColors, secNames:secNames, placed:placed, alsoIn:alsoIn, items:items };
     const blob = new Blob([JSON.stringify(out)], { type:"application/json" });
     const dl = await (window.claude && window.claude.use ? window.claude.use("downloads") : null);
     if(dl){ await dl.save({ filename:"caleb-soundboard-backup.json", data:blob }); }
@@ -1402,6 +1453,7 @@ async function importAll(file){
     if(d.shape === "round" || d.shape === "square") shape = d.shape;
     Object.assign(modes, d.modes || {}); Object.assign(vols, d.vols || {}); Object.assign(order, d.order || {});
     (d.layers || []).forEach(x => layers.add(x));
+    Object.assign(placed, d.placed || {}); Object.assign(alsoIn, d.alsoIn || {});
     Object.keys(d.secNames || {}).forEach(k => { if(typeof d.secNames[k] === "string") secNames[k] = d.secNames[k].slice(0, 24); });
     Object.keys(d.secColors || {}).forEach(k => { if(/^#[0-9a-f]{6}$/i.test(d.secColors[k])) secColors[k] = d.secColors[k]; });
     if(SKINS.some(k => k.id === d.skin)) skin = d.skin;
@@ -1482,6 +1534,39 @@ function pitchHome(){
   };
   springRAF = requestAnimationFrame(step);
 }
+
+/* drag a button by its grip to reorder it */
+let drag = null;
+document.addEventListener("pointerdown", e => {
+  const g = e.target.closest && e.target.closest(".grip"); if(!g || !edit) return;
+  e.preventDefault(); try{ getSelection().removeAllRanges(); }catch(err){}
+  const cell = g.closest(".cell");
+  drag = { cell:cell, grid:cell.parentElement, key:g.dataset.key, pid:e.pointerId };
+  cell.classList.add("dragging"); document.body.classList.add("dragmode");
+  try{ g.setPointerCapture(e.pointerId); }catch(err){}
+});
+document.addEventListener("pointermove", e => {
+  if(!drag) return;
+  e.preventDefault();
+  const top = $("bar").getBoundingClientRect().bottom + 70;
+  if(e.clientY < top) window.scrollBy(0, -14); else if(e.clientY > innerHeight - 90) window.scrollBy(0, 14);
+  const el = document.elementFromPoint(e.clientX, e.clientY), over = el && el.closest ? el.closest(".cell") : null;
+  if(!over || over === drag.cell || over.parentElement !== drag.grid) return;
+  const kids = [...drag.grid.children];
+  if(kids.indexOf(over) > kids.indexOf(drag.cell)) drag.grid.insertBefore(drag.cell, over.nextSibling);
+  else drag.grid.insertBefore(drag.cell, over);
+});
+function endDrag(){
+  if(!drag) return;
+  const d = drag; drag = null;
+  d.cell.classList.remove("dragging"); document.body.classList.remove("dragmode");
+  const ids = [...d.grid.querySelectorAll(".cell")].map(c => c.dataset.cell);
+  const before = (sectionModels().find(x => x.key === d.key) || { ids:[] }).ids;
+  if(ids.join() !== before.join()){ order[d.key] = ids; persist(); toast("Moved."); }
+  render();
+}
+document.addEventListener("pointerup", endDrag);
+document.addEventListener("pointercancel", endDrag);
 
 /* ---------- events ---------- */
 const appEl = $("app");
@@ -1618,9 +1703,14 @@ $("nameIn").addEventListener("input", updateIconUI);
 $("catSel").addEventListener("change", e => {
   if(!D) return;
   D.cat = e.target.value;
+  buildAlso();
   $("newCatRow").hidden = D.cat !== "__new";
   if(D.cat === "__new") $("newCatName").focus();
   updateIconUI();
+});
+$("alsoList").addEventListener("change", e => {
+  const c = e.target.closest("[data-also]"); if(!c || !D) return;
+  if(c.checked) D.also.add(c.dataset.also); else D.also.delete(c.dataset.also);
 });
 $("swatchSheet").addEventListener("click", e => {
   const b = e.target.closest(".sw"); if(!b || !D) return;
