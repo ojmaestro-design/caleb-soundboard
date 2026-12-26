@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Quiz Soundboard</title>
+<title>Caleb's Soundboard</title>
 <meta name="claude:search" content="A soundboard of big coloured buttons for quiz show sounds such as buzzers, dings, countdown clocks and device chimes. Tap a button to play it. A Make a button screen records or loads a sound, trims the quiet bits off each end, then sets a name and icon. Chunky, high-contrast buttons grouped by show; also called a sampler pad or buzzer board.">
 <meta name="theme-color" content="#f4f1e8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -336,12 +336,20 @@ body.sheetopen{overflow:hidden}
 .seccolor{margin:0 0 14px}
 .seccolor .swatches{margin-bottom:8px}
 .seccolor .sw{width:42px; height:42px}
+
+/* ---- live pitch slider ---- */
+.pitchrow{display:flex; align-items:center; gap:10px; padding:10px 14px 0; max-width:980px; margin:0 auto}
+.pitchrow .pe{font-size:1.7rem; line-height:1}
+.pslide{position:relative; flex:1; min-width:0}
+.pslide::after{content:""; position:absolute; left:50%; top:8px; bottom:8px; width:4px; margin-left:-2px; border-radius:2px; background:var(--fg); opacity:.3; pointer-events:none}
+.pslide input{position:relative; z-index:1; width:100%; height:52px; margin:0; accent-color:var(--accent); touch-action:pan-y}
+.pitchrow .plain{flex:none}
 </style>
 </head>
 <body>
 
 <div class="bar" id="bar">
-  <h1>Quiz Soundboard</h1>
+  <h1>Caleb's Soundboard</h1>
   <button class="lockbtn" id="lockbtn" type="button">🔒 Lock</button>
   <button class="editbtn" id="edit" aria-pressed="false">✎ Edit</button>
   <button class="make" id="make">＋ Make a button</button>
@@ -351,6 +359,12 @@ body.sheetopen{overflow:hidden}
     <input id="vol" type="range" min="0" max="100" value="45" aria-label="Volume">
     <span aria-hidden="true">🔊</span>
   </label>
+</div>
+<div class="pitchrow" id="pitchrow">
+  <span aria-hidden="true" class="pe">🐢</span>
+  <div class="pslide"><input id="pitch" type="range" min="-100" max="100" value="0" step="1" aria-label="Speed and pitch: slow and deep on the left, fast and squeaky on the right"></div>
+  <span aria-hidden="true" class="pe">🐇</span>
+  <button id="pitchReset" type="button" class="plain">Normal</button>
 </div>
 <nav class="tabs" id="tabs" aria-label="Shows" hidden></nav>
 
@@ -456,7 +470,7 @@ body.sheetopen{overflow:hidden}
         <label class="sl" for="rateIn"><span>Speed and pitch</span><output id="rateOut">1.00×</output></label>
         <input id="rateIn" type="range" min="0.5" max="2" step="0.05" value="1" style="width:100%;height:42px;accent-color:var(--accent)">
         <p class="hint">Lower is slower and deeper. Higher is faster and squeakier.</p>
-        <div class="row"><button class="big" id="rateTry" type="button">▶ Try it</button></div>
+        <div class="row"><button class="big" id="rateTry" type="button">▶ Try it</button><button class="big" id="rateReset" type="button">Back to normal</button></div>
         <label class="check"><input type="checkbox" id="layerIn"> Let it play on top of other sounds</label>
         <p class="hint">Normally pressing a button stops the one before it. Tick this for background music.</p>
         <label class="check"><input type="checkbox" id="favIn"> Pin it to Favourites at the top</label>
@@ -604,6 +618,8 @@ let skin = lsGet("qsb-skin", "classic");
 let overlapAll = !!lsGet("qsb-overlap", false);
 let locked = !!lsGet("qsb-locked", false);
 let tab = lsGet("qsb-tab", "");
+let PITCH = 1;                           // live speed/pitch from the on-screen slider (always starts at normal)
+let spring = lsGet("qsb-spring", true);
 let secColors = lsGet("qsb-seccolors", {});   // section id -> colour chosen for it
 const PALETTE = ["#b91c1c","#c2410c","#a16207","#4d7c0f","#15803d","#0f766e","#0369a1","#1d4ed8","#6d28d9","#be185d","#475569","#1f2937"];
 const showOf = {}; SHOWS.forEach(sh => sh.sounds.forEach(s => { showOf[s.id] = sh.id; }));
@@ -625,7 +641,7 @@ function persist(){
   lsSet("qsb-hidden", [...hidden]); lsSet("qsb-icons", icons); lsSet("qsb-labels", labels);
   lsSet("qsb-hidebuiltin", hideBuiltin); lsSet("qsb-cats", cats); lsSet("qsb-shape", shape);
   lsSet("qsb-modes", modes); lsSet("qsb-layers", [...layers]); lsSet("qsb-vols", vols); lsSet("qsb-order", order);
-  lsSet("qsb-seccolors", secColors); lsSet("qsb-skin", skin); lsSet("qsb-overlap", overlapAll); lsSet("qsb-locked", locked); lsSet("qsb-tab", tab);
+  lsSet("qsb-seccolors", secColors); lsSet("qsb-spring", spring); lsSet("qsb-skin", skin); lsSet("qsb-overlap", overlapAll); lsSet("qsb-locked", locked); lsSet("qsb-tab", tab);
 }
 const allSections = () => SHOWS.map(s => ({ id:s.id, name:s.name, color:secColors[s.id] || s.color, custom:false })).concat(cats.map(c => ({ id:c.id, name:c.name, color:c.color, custom:true })));
 function showColor(cat){ const sh = allSections().find(s => s.id === cat); return sh ? sh.color : MINE_COLOR; }
@@ -703,7 +719,7 @@ function markPlaying(){
 }
 function startBuffer(v, buf, rate){
   const c = ensureCtx(), s = c.createBufferSource();
-  s.buffer = buf; s.playbackRate.value = rate; s.loop = v.mode === "loop";
+  v.base = rate; s.buffer = buf; s.playbackRate.value = rate * PITCH; s.loop = v.mode === "loop";
   s.connect(v.bus); v.src = s; s.onended = () => stopVoice(v); s.start();
 }
 function play(id){
@@ -725,8 +741,8 @@ function play(id){
   else if(defs[id]){
     if(mode === "normal"){
       const r = rates[id] || 1;
-      RATE = r; defs[id].fn(c, bus); RATE = 1;
-      setTimeout(() => stopVoice(v), Math.ceil(11500 / r));
+      const rr = r * PITCH; RATE = rr; defs[id].fn(c, bus); RATE = 1;
+      setTimeout(() => stopVoice(v), Math.ceil(11500 / rr));
     } else {
       renderBuiltin(id).then(b => { if(voices.has(v)) startBuffer(v, b, 1); }).catch(() => stopVoice(v));
     }
@@ -815,6 +831,7 @@ function settingsHTML(){
     + '<span class="lbl" id="skinLbl" style="margin-top:14px">Colour theme</span><div class="tidy" role="group" aria-labelledby="skinLbl">'+skinBtns+'</div></section>'
     + '<section style="--c:#be185d"><h2>How it sounds</h2><div class="tidy">'
     + '<button data-act="toggleoverlap" aria-pressed="'+overlapAll+'">'+(overlapAll ? 'Sounds can play over each other: on' : 'Sounds can play over each other: off')+'</button></div>'
+    + '<div class="tidy" style="margin-top:10px"><button data-act="togglespring" aria-pressed="'+spring+'">'+(spring ? 'Pitch slider springs back to normal: on' : 'Pitch slider springs back to normal: off')+'</button></div>'
     + '<p class="hint" style="margin-top:10px">With this off, pressing a new button stops the last one. A single button can still be set to play on top, repeat, or stop when pressed again (✎ Edit, then Extras).</p></section>'
     + '<section style="--c:#0e7490"><h2>Tidy up</h2><div class="tidy">'
     + '<button data-act="togglebuiltin">'+(hideBuiltin ? 'Show the ready-made sounds' : 'Hide the ready-made sounds')+'</button>'
@@ -1392,6 +1409,28 @@ function holdEnd(){
   $("lockbtn").classList.remove("holding");
 }
 
+/* live pitch slider: snaps to normal in the middle and can spring back */
+let springRAF = 0;
+function setPitch(){
+  const s = $("pitch"); let v = parseFloat(s.value);
+  PITCH = Math.pow(2, v / 100);
+  voices.forEach(x => { if(x.src) try{ x.src.playbackRate.value = (x.base || 1) * PITCH; }catch(e){} });
+  s.setAttribute("aria-valuetext", Math.abs(v) < 1 ? "normal" : (v > 0 ? "faster and higher" : "slower and deeper"));
+}
+function pitchHome(){
+  cancelAnimationFrame(springRAF);
+  const s = $("pitch"), from = parseFloat(s.value);
+  if(!from) return;
+  if(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches){ s.value = 0; setPitch(); return; }
+  const t0 = performance.now();
+  const step = now => {
+    const k = Math.min(1, (now - t0) / 240), e = 1 - (1 - k) * (1 - k);
+    s.value = from * (1 - e); setPitch();
+    if(k < 1) springRAF = requestAnimationFrame(step); else { s.value = 0; setPitch(); }
+  };
+  springRAF = requestAnimationFrame(step);
+}
+
 /* ---------- events ---------- */
 const appEl = $("app");
 appEl.addEventListener("pointerdown", e => {
@@ -1409,6 +1448,7 @@ appEl.addEventListener("click", e => {
   else if(a === "togglebuiltin"){ hideBuiltin = !hideBuiltin; persist(); render(); }
   else if(a === "restore"){ hidden.clear(); persist(); render(); }
   else if(a === "toggleshape"){ shape = shape === "round" ? "square" : "round"; persist(); render(); }
+  else if(a === "togglespring"){ spring = !spring; persist(); render(); }
   else if(a === "toggleoverlap"){ overlapAll = !overlapAll; persist(); render(); }
   else if(a === "skin"){ skin = t.dataset.skin; applySkin(); persist(); render(); }
   else if(a === "setcolor"){
@@ -1469,6 +1509,17 @@ $("lockbtn").addEventListener("keydown", e => {
 });
 $("lockbtn").addEventListener("keyup", holdEnd);
 $("lockbtn").addEventListener("blur", holdEnd);
+$("pitch").addEventListener("input", e => {
+  cancelAnimationFrame(springRAF);
+  if(Math.abs(e.target.value) < 8) e.target.value = 0;     // easy to land exactly on normal
+  setPitch();
+});
+["pointerup", "pointercancel", "touchend"].forEach(n => $("pitch").addEventListener(n, () => { if(spring) pitchHome(); }));
+$("pitchReset").addEventListener("click", pitchHome);
+$("rateReset").addEventListener("click", () => {
+  if(!D) return; D.rate = 1; $("rateIn").value = 1; $("rateOut").textContent = "1.00×";
+  if(prev && prev.src) prev.src.playbackRate.value = 1;
+});
 $("modeSel").addEventListener("change", e => { if(D) D.mode = e.target.value; });
 $("layerIn").addEventListener("change", e => { if(D) D.layer = e.target.checked; });
 $("volIn").addEventListener("input", e => {
@@ -1537,7 +1588,7 @@ $("picBtn").addEventListener("click", () => $("imgfile").click());
 $("rmPic").addEventListener("click", () => { if(D){ D.pic = null; updateIconUI(); } });
 $("rateIn").addEventListener("input", e => {
   if(!D) return;
-  D.rate = parseFloat(e.target.value); $("rateOut").textContent = D.rate.toFixed(2) + "×";
+  D.rate = parseFloat(e.target.value); if(Math.abs(D.rate - 1) < 0.06){ D.rate = 1; e.target.value = 1; } $("rateOut").textContent = D.rate.toFixed(2) + "×";
   if(prev && prev.src) prev.src.playbackRate.value = D.rate;
 });
 $("rateTry").addEventListener("click", () => { if(prev) stopPreview(); playDraft(); });
