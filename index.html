@@ -383,6 +383,11 @@ body.editmode .bar .vol{display:flex}
 
 .metsnd{display:flex; align-items:center; gap:8px; font-weight:700; flex:1 1 100%}
 .metsnd select{flex:1; min-height:48px; font-size:1rem}
+
+.vidhelp{margin:10px 0; background:rgba(128,128,128,.12); border-radius:14px; padding:4px 14px}
+.vidhelp summary{min-height:48px; display:flex; align-items:center; font-weight:700; cursor:pointer}
+.vidhelp ol{margin:6px 0 10px; padding-left:22px; line-height:1.5}
+.vidhelp li{margin:6px 0}
 </style>
 </head>
 <body>
@@ -425,8 +430,19 @@ body.editmode .bar .vol{display:flex}
         <div id="recIdle">
           <div class="row">
             <button class="big rec" id="recStart" type="button">● Record</button>
-            <button class="big" id="pickFile" type="button">Choose a sound file</button>
+            <button class="big" id="pickFile" type="button">Choose a sound or video</button>
           </div>
+          <details class="vidhelp"><summary>🎬 Get a sound from a video</summary>
+            <ol>
+              <li>Play the video you want the sound from.</li>
+              <li>Swipe down from the top right corner to open Control Centre, then press the round record button. It counts down 3, 2, 1.</li>
+              <li>Swipe back up to close it, and let the part you like play. Keep it short, a minute or less is best.</li>
+              <li>Open Control Centre again and tap the red record button to stop. The recording is saved in Photos.</li>
+              <li>Come back here, tap <b>Choose a sound or video</b>, pick Photo Library, and choose your recording.</li>
+              <li>Drag the ends in the next step to keep just the bit you want.</li>
+            </ol>
+            <p class="hint">If you can't see the record button, go to Settings, then Control Centre, and add Screen Recording. Leave the microphone button off, so the sound comes straight from the video and not the room.</p>
+          </details>
           <p class="hint" id="noRecNote" hidden>Recording isn't available in this browser. Choose a sound file instead.</p>
           <div class="row" id="hearRow">
             <button class="big" id="hearBuiltin" type="button">▶ Hear the ready-made sound</button>
@@ -1179,7 +1195,7 @@ async function finishRec(r){
   $("soundStatus").textContent = "Getting your sound ready…";
   await loadDraftSound(blob);
 }
-async function loadDraftSound(blob){
+async function loadDraftSound(blob, isVideo){
   try{
     const c = ensureCtx();
     const buf = await c.decodeAudioData(await blob.arrayBuffer());
@@ -1189,7 +1205,7 @@ async function loadDraftSound(blob){
     D.soundChanged = true; D.clearSound = false; D.peaks = null;
     updateSoundUI();
   }catch(e){
-    toast("Couldn't read that sound. Try again, or choose a different file.");
+    toast(isVideo ? "Couldn't get the sound out of that video. Try a shorter screen recording, or a different file." : "Couldn't read that sound. Try again, or choose a different file.");
     updateSoundUI();
   }
 }
@@ -1205,7 +1221,7 @@ function updateSoundUI(){
   const can = recSupported();
   $("recStart").hidden = !can; $("noRecNote").hidden = can;
   $("recStart").textContent = D.buf ? "● Record again" : "● Record";
-  $("pickFile").textContent = D.buf ? "Choose a different file" : "Choose a sound file";
+  $("pickFile").textContent = D.buf ? "Choose a different file" : "Choose a sound or video";
   $("hearRow").hidden = !(D.builtin && !D.buf);
   $("soundClear").hidden = !(D.buf && (D.builtin || D.hadSound) && !rec);
   $("soundClear").textContent = D.builtin ? "Go back to the ready-made sound" : "Take the sound off this button";
@@ -1859,7 +1875,10 @@ $("rateTry").addEventListener("click", () => { if(prev) stopPreview(); playDraft
 $("removeBtn").addEventListener("click", armRemove);
 $("file").addEventListener("change", async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = "";
-  if(f && D) await loadDraftSound(f);
+  if(!f || !D) return;
+  if(f.size > 150*1024*1024){ toast("That file is very big. Try a shorter recording, a minute or less."); return; }
+  $("soundStatus").textContent = "Getting the sound from your file…";
+  await loadDraftSound(f, /^video\//.test(f.type));
 });
 $("imgfile").addEventListener("change", async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = "";
