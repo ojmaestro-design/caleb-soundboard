@@ -391,7 +391,7 @@ body.editmode .bar .vol{display:flex}
 <nav class="tabs" id="tabs" aria-label="Shows" hidden></nav>
 
 <main id="main">
-  <p class="note" id="editnote" hidden>To move a button: drag the whole button to where you want it. Or tap its ⠿ dots, then tap the button it should go next to. The ◀ ▶ arrows work too. Tap ✎ Edit to move a button to another section or copy it there.</p>
+  <p class="note" id="editnote" hidden>To move a button: drag the whole button to where you want it. Or tap its ⠿ dots, then tap the button it should go next to. Tap ✎ Edit to move a button to another section or copy it there.</p>
   <div id="app"></div>
 </main>
 
@@ -845,9 +845,9 @@ function cell(id, key, i, n, color){
   h += '</button>';
   if(edit){
     const mv = (dir, txt, word, off) => '<button class="mv" data-act="mv" data-dir="'+dir+'" data-id="'+id+'" data-key="'+key+'" aria-label="Move '+esc(s.label)+' '+word+'"'+(off ? ' disabled' : '')+'>'+txt+'</button>';
-    h += '<div class="cellbar">' + mv(-1, "◀", "earlier", i === 0)
+    h += '<div class="cellbar">'
       + '<button class="editlink" data-act="edit" data-id="'+id+'">✎ Edit<span class="vh"> '+esc(s.label)+'</span></button>'
-      + mv(1, "▶", "later", i === n - 1) + '</div>';
+      + '</div>';
   }
   return h + '</div>';
 }
