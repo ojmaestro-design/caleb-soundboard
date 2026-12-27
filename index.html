@@ -366,6 +366,20 @@ body.editmode .bar .vol{display:flex}
 .secopts > summary{min-height:48px; display:flex; align-items:center; font-weight:700; cursor:pointer}
 .secopts[open]{padding-bottom:6px}
 .secopts[open] > summary{margin-bottom:6px}
+
+/* metronome */
+.metro{display:flex; flex-wrap:wrap; align-items:center; gap:12px 14px; background:var(--card,#fff); border:3px solid var(--c); border-radius:20px; padding:12px 14px; margin:0 0 14px}
+.metgo{min-height:56px; padding:0 22px; border-radius:16px; border:0; background:var(--c); color:#fff; font:inherit; font-weight:800; font-size:1.1rem; touch-action:manipulation}
+.metgo.on{background:#111; color:#fff}
+.metbpm{display:flex; align-items:center; gap:10px}
+.metbpm button{width:56px; height:56px; border-radius:50%; border:3px solid var(--c); background:#fff; color:var(--c); font:inherit; font-weight:800; font-size:1.6rem; line-height:1; touch-action:manipulation}
+.metnum{display:flex; flex-direction:column; align-items:center; min-width:96px}
+.metnum b{font-size:2rem; line-height:1}
+.metnum span{font-size:.75rem; opacity:.75}
+#metSlide{flex:1 1 220px; min-width:180px; height:44px; accent-color:var(--c); touch-action:pan-y}
+.metdot{width:22px; height:22px; border-radius:50%; background:rgba(128,128,128,.35); flex:none}
+.metdot.on{background:var(--c); box-shadow:0 0 0 6px color-mix(in srgb, var(--c) 35%, transparent)}
+.metdot.on.strong{background:#facc15}
 </style>
 </head>
 <body>
@@ -822,6 +836,7 @@ function play(id){
   markPlaying();
 }
 function stopAll(){
+  metStop();
   stopPreview();
   [...voices].forEach(stopVoice);
   if(!ctx) return;
@@ -900,6 +915,7 @@ function sectionHTML(m){
       + '</div>' + (!m.custom && secColors[m.key] ? '<button class="plain" data-act="resetcolor" data-id="'+m.key+'" type="button">Back to the original colour</button>' : '') + '</div>';
   }
   if(tools) inner += '<details class="secopts"><summary>Change this section&#39;s name or colour</summary>' + tools + '</details>';
+  if(m.key === "beats") inner += metHTML();
   if(m.ids.length) inner += '<div class="grid">'+m.ids.map((id, i) => cell(id, m.key, i, m.ids.length, m.key === "fav" ? null : m.color)).join("")+'</div>';
   if(edit && m.key !== "fav"){
     inner += m.key === "mine"
@@ -1534,6 +1550,51 @@ function pitchHome(){
   };
   springRAF = requestAnimationFrame(step);
 }
+
+
+/* ---------- metronome (Drums tab) ---------- */
+let met = { on:false, bpm: Math.min(200, Math.max(40, +lsGet("qsb-bpm", 100) || 100)), beat:0, next:0, timer:null };
+function metHTML(){
+  return '<div class="metro" role="group" aria-label="Metronome">'
+    + '<button class="metgo'+(met.on ? ' on' : '')+'" data-met="go" aria-pressed="'+met.on+'">'+(met.on ? '■ Stop beat' : '▶ Start beat')+'</button>'
+    + '<div class="metbpm"><button data-met="dn" aria-label="Slower">−</button>'
+    + '<div class="metnum"><b id="metNum">'+met.bpm+'</b><span>beats a minute</span></div>'
+    + '<button data-met="up" aria-label="Faster">+</button></div>'
+    + '<input type="range" id="metSlide" min="40" max="200" step="1" value="'+met.bpm+'" aria-label="Beats a minute">'
+    + '<i class="metdot" id="metDot" aria-hidden="true"></i></div>';
+}
+function metSet(v){
+  met.bpm = Math.min(200, Math.max(40, Math.round(v))); lsSet("qsb-bpm", met.bpm);
+  const n = $("metNum"), r = $("metSlide"); if(n) n.textContent = met.bpm; if(r) r.value = met.bpm;
+}
+function metSched(){
+  const c = ctx; if(!c) return;
+  while(met.next < c.currentTime + 0.15){
+    const strong = met.beat % 4 === 0, when = met.next;
+    tick(c, master, Math.max(0, when - c.currentTime), strong ? 0.9 : 0.55, strong ? 2100 : 1500);
+    setTimeout(() => { const d = $("metDot"); if(!d) return; d.classList.toggle("strong", strong); d.classList.add("on"); setTimeout(() => d.classList.remove("on"), 90); }, Math.max(0, (when - c.currentTime) * 1000));
+    met.beat++; met.next += 60 / met.bpm;
+  }
+}
+function metStart(){
+  const c = ensureCtx(); if(c.state === "suspended") c.resume();
+  met.on = true; met.beat = 0; met.next = c.currentTime + 0.08;
+  metSched(); met.timer = setInterval(metSched, 25);
+  render();
+}
+function metStop(){
+  if(!met.on) return;
+  met.on = false; clearInterval(met.timer); met.timer = null;
+  render();
+}
+document.addEventListener("pointerdown", e => {
+  const b = e.target.closest && e.target.closest("[data-met]"); if(!b) return;
+  const a = b.dataset.met;
+  if(a === "go"){ e.preventDefault(); met.on ? metStop() : metStart(); }
+  else if(a === "dn"){ metSet(met.bpm - 1); }
+  else if(a === "up"){ metSet(met.bpm + 1); }
+}, true);
+document.addEventListener("input", e => { if(e.target && e.target.id === "metSlide") metSet(+e.target.value); });
 
 /* drag a button by its grip to reorder it */
 let drag = null;
