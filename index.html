@@ -380,6 +380,9 @@ body.editmode .bar .vol{display:flex}
 .metdot{width:22px; height:22px; border-radius:50%; background:rgba(128,128,128,.35); flex:none}
 .metdot.on{background:var(--c); box-shadow:0 0 0 6px color-mix(in srgb, var(--c) 35%, transparent)}
 .metdot.on.strong{background:#facc15}
+
+.metsnd{display:flex; align-items:center; gap:8px; font-weight:700; flex:1 1 100%}
+.metsnd select{flex:1; min-height:48px; font-size:1rem}
 </style>
 </head>
 <body>
@@ -1553,7 +1556,19 @@ function pitchHome(){
 
 
 /* ---------- metronome (Drums tab) ---------- */
-let met = { on:false, bpm: Math.min(200, Math.max(40, +lsGet("qsb-bpm", 100) || 100)), beat:0, next:0, timer:null };
+let met = { on:false, bpm: Math.min(200, Math.max(40, +lsGet("qsb-bpm", 100) || 100)), beat:0, next:0, timer:null, snd: lsGet("qsb-metsnd", "clock") };
+const MET_SOUNDS = [["clock","⏱️ Clock tick"],["wood","🪵 Wood block"],["beep","🔔 Soft beep"],["click","🖱️ Sharp click"],["cow","🐄 Cowbell"]];
+function metHit(c, when, strong){
+  const dt = Math.max(0, when - c.currentTime), id = met.snd, buf = custom.get(id);
+  if(buf){ const src = c.createBufferSource(), g = c.createGain(); src.buffer = buf; g.gain.value = strong ? 1 : 0.7; src.connect(g); g.connect(master); src.start(when); return; }
+  const old = RATE; RATE = 1;
+  if(id === "wood") tone(c, master, { f: strong ? 1000 : 750, d: .07, g: strong ? .8 : .55, type: "triangle", a: .002, t: dt });
+  else if(id === "beep") tone(c, master, { f: strong ? 1320 : 880, d: .1, g: strong ? .45 : .3, type: "sine", a: .004, t: dt });
+  else if(id === "click") nz(c, master, { t: dt, d: .03, f: strong ? 4200 : 3000, q: 1.2, decay: 4, g: strong ? 1 : .7 });
+  else if(id === "cow"){ const g = strong ? .35 : .25; tone(c, master, { f: 540, d: .18, g: g, type: "square", t: dt }); tone(c, master, { f: 800, d: .18, g: g, type: "square", t: dt }); }
+  else tick(c, master, dt, strong ? 0.9 : 0.55, strong ? 2100 : 1500);
+  RATE = old;
+}
 function metHTML(){
   return '<div class="metro" role="group" aria-label="Metronome">'
     + '<button class="metgo'+(met.on ? ' on' : '')+'" data-met="go" aria-pressed="'+met.on+'">'+(met.on ? '■ Stop beat' : '▶ Start beat')+'</button>'
@@ -1561,6 +1576,10 @@ function metHTML(){
     + '<div class="metnum"><b id="metNum">'+met.bpm+'</b><span>beats a minute</span></div>'
     + '<button data-met="up" aria-label="Faster">+</button></div>'
     + '<input type="range" id="metSlide" min="40" max="200" step="1" value="'+met.bpm+'" aria-label="Beats a minute">'
+    + '<label class="metsnd">Sound <select id="metSnd" class="field">'
+    + MET_SOUNDS.map(o => '<option value="'+o[0]+'"'+(met.snd === o[0] ? ' selected' : '')+'>'+o[1]+'</option>').join("")
+    + mine.filter(m => custom.has(m.id)).map(m => '<option value="'+esc(m.id)+'"'+(met.snd === m.id ? ' selected' : '')+'>🎤 '+esc(labels[m.id] || m.label)+'</option>').join("")
+    + '</select></label>'
     + '<i class="metdot" id="metDot" aria-hidden="true"></i></div>';
 }
 function metSet(v){
@@ -1571,7 +1590,7 @@ function metSched(){
   const c = ctx; if(!c) return;
   while(met.next < c.currentTime + 0.15){
     const strong = met.beat % 4 === 0, when = met.next;
-    tick(c, master, Math.max(0, when - c.currentTime), strong ? 0.9 : 0.55, strong ? 2100 : 1500);
+    metHit(c, when, strong);
     setTimeout(() => { const d = $("metDot"); if(!d) return; d.classList.toggle("strong", strong); d.classList.add("on"); setTimeout(() => d.classList.remove("on"), 90); }, Math.max(0, (when - c.currentTime) * 1000));
     met.beat++; met.next += 60 / met.bpm;
   }
@@ -1595,6 +1614,11 @@ document.addEventListener("pointerdown", e => {
   else if(a === "up"){ metSet(met.bpm + 1); }
 }, true);
 document.addEventListener("input", e => { if(e.target && e.target.id === "metSlide") metSet(+e.target.value); });
+document.addEventListener("change", e => {
+  if(!e.target || e.target.id !== "metSnd") return;
+  met.snd = e.target.value; lsSet("qsb-metsnd", met.snd);
+  if(!met.on){ const c = ensureCtx(); if(c.state === "suspended") c.resume(); metHit(c, c.currentTime + 0.02, true); }   // a quick preview
+});
 
 /* drag a button by its grip to reorder it */
 let drag = null;
