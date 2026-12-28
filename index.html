@@ -534,6 +534,8 @@ body.editmode .bar .vol{display:flex}
         <label class="check"><input type="checkbox" id="layerIn"> Let it play on top of other sounds</label>
         <p class="hint">Normally pressing a button stops the one before it. Tick this for background music.</p>
         <label class="check"><input type="checkbox" id="favIn"> Pin it to Favourites at the top</label>
+        <div class="row" id="dupRow"><button class="big" id="dupBtn" type="button">⧉ Make a copy of this button</button><button class="big" id="saveSndBtn" type="button">💾 Save this sound to Files</button></div>
+        <p class="hint" id="dupHint">A copy is its own button with its own name, so you can have Player 1 and Player 2 with the same sound. Save your changes first if you've made any.</p>
         <div class="row" id="removeRow"><button class="big danger" id="removeBtn" type="button">Remove this button</button></div>
       </section>
 
@@ -1087,7 +1089,7 @@ function openMaker(opts){
   $("favIn").checked = D.fav;
   $("modeSel").value = D.mode; $("layerIn").checked = D.layer;
   $("volIn").value = D.vol; $("volOut").textContent = Math.round(D.vol * 100) + "%";
-  $("removeRow").hidden = isNew;
+  $("removeRow").hidden = isNew; $("dupRow").hidden = isNew; $("dupHint").hidden = isNew;
   $("removeBtn").textContent = D.builtin ? "Hide this button" : "Remove this button";
   $("removeBtn").classList.remove("armed");
   $("cancelBtn").textContent = "Cancel";
@@ -1570,6 +1572,61 @@ function pitchHome(){
   springRAF = requestAnimationFrame(step);
 }
 
+
+
+/* ---------- copy a button / save its sound to Files ---------- */
+async function soundBufferOf(id){
+  if(custom.get(id)) return custom.get(id);
+  if(defs[id]) return await renderBuiltin(id, rates[id] || 1);
+  return null;
+}
+async function dupButton(){
+  if(!D || D.isNew) return;
+  const src = D.id, home = homeOf2(src);
+  try{
+    const nid = "my_" + Date.now().toString(36), s = info(src);
+    const buf = await soundBufferOf(src);
+    if(buf){ custom.set(nid, buf); try{ await dbPut(nid, encodeWav(buf)); }catch(e){} }
+    const catOf = home === "mine" ? "" : home;
+    mine.push({ id:nid, label:(labels[src] || s.label) + " 2", cat:catOf });
+    if(icons[src] || (defs[src] && s.em)) icons[nid] = icons[src] || s.em;
+    if(imgs.get(src)){ imgs.set(nid, imgs.get(src)); try{ await dbPut("img:" + nid, imgs.get(src)); }catch(e){} }
+    if(!defs[src] && rates[src]) rates[nid] = rates[src];
+    if(modes[src]) modes[nid] = modes[src];
+    if(layers.has(src) || beatsDefault(src)) layers.add(nid);
+    if(vols[src] != null) vols[nid] = vols[src];
+    const key = home, m = sectionModels().find(x => x.key === key);
+    if(m){ const ids = m.ids.filter(x => x !== nid); const at = ids.indexOf(src); ids.splice(at < 0 ? ids.length : at + 1, 0, nid); order[key] = ids; }
+    tab = key; rendered.clear(); persist();
+    closeMaker(); render();
+    openMaker({ id:nid });
+    toast("Copy made. Give it its own name, then Save.");
+    setTimeout(() => { try{ $("nameIn").focus(); $("nameIn").select(); }catch(e){} }, 150);
+  }catch(e){ toast("Couldn't make a copy. Try again."); }
+}
+function homeOf2(id){
+  if(defs[id]) return homeOf(id);
+  const m = mine.find(x => x.id === id); return m && m.cat ? m.cat : "mine";
+}
+async function saveSoundFile(){
+  if(!D) return;
+  try{
+    const buf = D.buf && !D.clearSound ? D.buf : await soundBufferOf(D.id);
+    if(!buf){ toast("This button has no sound to save yet."); return; }
+    const trimmed = D.buf && (D.start > 0.002 || D.end < D.buf.duration - 0.002);
+    const blob = encodeWav(trimmed ? sliceBuffer(D.buf, D.start, D.end) : buf);
+    const nm = (($("nameIn").value || "sound").trim().replace(/[^\p{L}\p{N} ._-]/gu, "").trim() || "sound") + ".wav";
+    const dl = await (window.claude && window.claude.use ? window.claude.use("downloads") : null);
+    if(dl){ await dl.save({ filename:nm, data:blob }); }
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nm; document.body.appendChild(a); a.click(); a.remove(); }
+    toast("Saved: " + nm);
+  }catch(e){
+    if(e && e.code === "declined") return;
+    toast("Couldn't save the sound here. Try opening the soundboard in your browser.");
+  }
+}
+$("dupBtn").addEventListener("click", dupButton);
+$("saveSndBtn").addEventListener("click", saveSoundFile);
 
 /* ---------- metronome (Drums tab) ---------- */
 let met = { on:false, bpm: Math.min(200, Math.max(40, +lsGet("qsb-bpm", 100) || 100)), beat:0, next:0, timer:null, snd: lsGet("qsb-metsnd", "clock") };
