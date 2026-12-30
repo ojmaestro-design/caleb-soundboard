@@ -561,12 +561,14 @@ body.editmode .bar .vol{display:flex}
 
 /* ---------- storage helpers (all guarded) ---------- */
 const mem = {};
-function lsGet(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return (k in mem) ? mem[k] : d; } }
-function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ mem[k] = v; } }
+// the shared copy keeps its things apart from a "<name>-soundboard" copy opened in the same browser
+const APART = /^\/soundboard-?\//.test(location.pathname) ? "shared-" : "";
+function lsGet(k, d){ try{ const v = localStorage.getItem(APART + k); return v ? JSON.parse(v) : d; }catch(e){ return (k in mem) ? mem[k] : d; } }
+function lsSet(k, v){ try{ localStorage.setItem(APART + k, JSON.stringify(v)); }catch(e){ mem[k] = v; } }
 
 const dbp = new Promise((res, rej) => {
   try{
-    const r = indexedDB.open("quiz-soundboard", 1);
+    const r = indexedDB.open(APART + "quiz-soundboard", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("clips");
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
