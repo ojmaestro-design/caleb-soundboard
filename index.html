@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Caleb's Soundboard</title>
+<title>My Soundboard</title>
 <meta name="claude:search" content="A soundboard of big coloured buttons for quiz show sounds such as buzzers, dings, countdown clocks and device chimes. Tap a button to play it. A Make a button screen records or loads a sound, trims the quiet bits off each end, then sets a name and icon. Chunky, high-contrast buttons grouped by show; also called a sampler pad or buzzer board.">
 <meta name="theme-color" content="#f4f1e8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -42,7 +42,7 @@ button{font:inherit; color:inherit; cursor:pointer}
   display:flex; align-items:center; gap:12px; flex-wrap:wrap;
   padding:10px 14px; padding-top:calc(10px + env(safe-area-inset-top));
 }
-.bar h1{font-size:1.25rem; margin:0; font-weight:700; flex:1 1 auto; min-width:120px}
+.bar h1{font-size:1.25rem; margin:0; font-weight:700; flex:1 1 auto; min-width:120px; overflow-wrap:anywhere}
 .vol{display:flex; align-items:center; gap:8px; flex:1 1 180px}
 .vol input{flex:1; min-width:90px; height:34px; accent-color:#1d4ed8}
 .stop{
@@ -393,7 +393,7 @@ body.editmode .bar .vol{display:flex}
 <body>
 
 <div class="bar" id="bar">
-  <h1>Caleb's Soundboard</h1>
+  <h1 id="title">My Soundboard</h1>
   <button class="lockbtn" id="lockbtn" type="button">🔒 Lock</button>
   <button class="editbtn" id="edit" aria-pressed="false">✎ Edit</button>
   <button class="make" id="make">＋ Make a button</button>
@@ -413,6 +413,11 @@ body.editmode .bar .vol{display:flex}
 <nav class="tabs" id="tabs" aria-label="Shows" hidden></nav>
 
 <main id="main">
+  <section id="welcome" style="--c:#0f766e" hidden><h2>Whose soundboard is this?</h2>
+    <p class="hint">Add a name to put it at the top. It stays on this device, and you can change it in Settings.</p>
+    <div class="fieldrow" style="margin-top:12px"><input class="field" id="welcomeName" type="text" maxlength="20" placeholder="First name or nickname" aria-label="First name or nickname" autocomplete="off"></div>
+    <div class="row"><button class="big go" id="welcomeSave" type="button">Save name</button><button class="big" id="welcomeSkip" type="button">No name</button></div>
+  </section>
   <p class="note" id="editnote" hidden>To move a button: drag the whole button to where you want it. Or tap its ⠿ dots, then tap the button it should go next to. Tap ✎ Edit to move a button to another section or copy it there.</p>
   <div id="app"></div>
 </main>
@@ -497,7 +502,7 @@ body.editmode .bar .vol{display:flex}
         </div>
         <div class="fieldrow" id="newCatRow" hidden>
           <label class="lbl" for="newCatName">Name of the new section</label>
-          <input class="field" id="newCatName" type="text" maxlength="24" placeholder="e.g. Twirlywoos" autocomplete="off">
+          <input class="field" id="newCatName" type="text" maxlength="24" placeholder="e.g. Animal noises" autocomplete="off">
           <span class="lbl" id="swLbl" style="margin-top:12px">Colour</span>
           <div class="swatches" id="swatchSheet" role="group" aria-labelledby="swLbl"></div>
         </div>
@@ -516,7 +521,7 @@ body.editmode .bar .vol{display:flex}
       <section class="step" id="stepMore">
         <h3><span class="n">4</span>Extras</h3>
         <div class="fieldrow">
-          <label class="lbl" for="modeSel">When he presses it</label>
+          <label class="lbl" for="modeSel">When it's pressed</label>
           <select class="field" id="modeSel">
             <option value="normal">Play once</option>
             <option value="toggle">Play, and stop if pressed again</option>
@@ -633,33 +638,33 @@ const seq = (c,out,notes,step,type,d,g) => notes.forEach((f,i)=>tone(c,out,{f:f,
 
 /* ---------- built-in sound-alikes ---------- */
 const SHOWS = [
-  { id:"catchphrase", name:"Catchphrase", color:"#b45309", sounds:[
+  { id:"catchphrase", name:"Buzzers", color:"#b45309", sounds:[
     { id:"cp_buzz", label:"Buzzer", em:"🔴", fn:(c,o)=>{ tone(c,o,{f:220,d:.16,type:"sawtooth",g:.3}); tone(c,o,{f:330,t:.13,d:.3,type:"sawtooth",g:.3}); } },
     { id:"cp_ding", label:"Correct ding", em:"✅", fn:(c,o)=>{ tone(c,o,{f:1320,d:.9,g:.3}); tone(c,o,{f:1980,d:.6,g:.12}); } },
     { id:"cp_wrong", label:"Wrong", em:"❌", fn:(c,o)=>{ tone(c,o,{f:170,f2:100,d:.7,type:"sawtooth",g:.3}); } }
   ]},
-  { id:"countdown", name:"Countdown", color:"#1d4ed8", sounds:[
+  { id:"countdown", name:"Clocks", color:"#1d4ed8", sounds:[
     { id:"cd_tick", label:"Clock ticking", em:"⏱️", fn:(c,o)=>{ for(let i=0;i<20;i++) tick(c,o,i*.5,i%2?0.5:0.8,i%2?1500:2100); } },
     { id:"cd_end", label:"Time's up", em:"⏰", fn:(c,o)=>{ [0,.22,.44].forEach(t=>tone(c,o,{f:880,t:t,d:.14,type:"square",g:.16})); tone(c,o,{f:880,t:.8,d:1.1,type:"square",g:.16,a:.02}); } },
-    { id:"cd_conundrum", label:"Conundrum", em:"🔤", fn:(c,o)=>seq(c,o,[392,494,587,784,988,1175],.11,"triangle",.3,.25) }
+    { id:"cd_conundrum", label:"Word puzzle", em:"🔤", fn:(c,o)=>seq(c,o,[392,494,587,784,988,1175],.11,"triangle",.3,.25) }
   ]},
-  { id:"chase", name:"The Chase", color:"#6d28d9", sounds:[
+  { id:"chase", name:"Suspense", color:"#6d28d9", sounds:[
     { id:"ch_hit", label:"Big drama hit", em:"💥", fn:(c,o)=>{ tone(c,o,{f:95,f2:38,d:1.4,g:.7}); tone(c,o,{f:55,d:1.6,type:"sawtooth",g:.12}); tone(c,o,{f:233,d:1,type:"sawtooth",g:.06}); } },
     { id:"ch_heart", label:"Heartbeat", em:"💓", fn:(c,o)=>{ for(let i=0;i<8;i++){ tone(c,o,{f:75,f2:45,t:i*.8,d:.2,g:.7}); tone(c,o,{f:70,f2:42,t:i*.8+.22,d:.18,g:.45}); } } },
     { id:"ch_right", label:"Correct", em:"👍", fn:(c,o)=>{ tone(c,o,{f:660,d:.15,g:.3}); tone(c,o,{f:990,t:.12,d:.4,g:.3}); } },
     { id:"ch_caught", label:"Caught!", em:"😱", fn:(c,o)=>{ tone(c,o,{f:420,f2:70,d:1.1,type:"sawtooth",g:.25}); tone(c,o,{f:60,t:.9,d:1,g:.5}); } }
   ]},
-  { id:"bullseye", name:"Bullseye", color:"#b91c1c", sounds:[
+  { id:"bullseye", name:"Fanfares", color:"#b91c1c", sounds:[
     { id:"bl_fanfare", label:"Fanfare", em:"🎯", fn:(c,o)=>{ seq(c,o,[523,659,784,1047],.12,"triangle",.3,.3); tone(c,o,{f:1047,t:.5,d:.9,type:"triangle",g:.3}); tone(c,o,{f:784,t:.5,d:.9,type:"triangle",g:.2}); } },
     { id:"bl_bell", label:"Bell", em:"🔔", fn:(c,o)=>{ tone(c,o,{f:1180,d:1.6,g:.3}); tone(c,o,{f:2360,d:1,g:.1}); tone(c,o,{f:3100,d:.6,g:.05}); } },
     { id:"bl_wrong", label:"Not this time", em:"👎", fn:(c,o)=>seq(c,o,[330,262,196],.2,"sawtooth",.3,.22) }
   ]},
-  { id:"fortunes", name:"Family Fortunes", color:"#15803d", sounds:[
+  { id:"fortunes", name:"Game show", color:"#15803d", sounds:[
     { id:"ff_x", label:"Big X", em:"✖️", fn:(c,o)=>{ tone(c,o,{f:120,d:.4,type:"square",g:.28}); tone(c,o,{f:120,t:.5,d:.55,type:"square",g:.28}); } },
     { id:"ff_ding", label:"Ding!", em:"💡", fn:(c,o)=>{ tone(c,o,{f:1046,d:.7,g:.3}); tone(c,o,{f:1046,t:.25,d:.7,g:.3}); } },
     { id:"ff_top", label:"Top answer", em:"🏆", fn:(c,o)=>{ seq(c,o,[392,523,659,784,1047],.13,"triangle",.4,.3); tone(c,o,{f:1047,t:.7,d:1.1,type:"triangle",g:.3}); } }
   ]},
-  { id:"gadgets", name:"Alexa & gadgets", color:"#0e7490", sounds:[
+  { id:"gadgets", name:"Gadgets", color:"#0e7490", sounds:[
     { id:"al_wake", label:"Wake-up chime", em:"🔵", fn:(c,o)=>{ tone(c,o,{f:660,f2:880,d:.16,g:.3}); tone(c,o,{f:880,f2:1320,t:.14,d:.24,g:.3}); } },
     { id:"al_off", label:"Went offline", em:"📡", fn:(c,o)=>{ seq(c,o,[880,740,587,440],.16,"sine",.22,.3); } },
     { id:"al_on", label:"Back online", em:"📶", fn:(c,o)=>{ seq(c,o,[440,587,740,988],.12,"sine",.22,.3); } },
@@ -723,13 +728,31 @@ let spring = lsGet("qsb-spring", true);
 let placed = lsGet("qsb-placed", {});        // ready-made button id -> section it now lives in
 let alsoIn = lsGet("qsb-also", {});          // button id -> extra sections it is also shown in
 let secNames = lsGet("qsb-secnames", {});     // new names for the ready-made sections
+const OLDNAMES = { catchphrase:"Catchphrase", countdown:"Countdown", chase:"The Chase", bullseye:"Bullseye", fortunes:"Family Fortunes", gadgets:"Alexa & gadgets" };
+function keepOldNames(){   // boards made before the sections had general names keep the names they know
+  Object.keys(OLDNAMES).forEach(k => { if(!secNames[k]) secNames[k] = OLDNAMES[k]; });
+  if(!labels.cd_conundrum) labels.cd_conundrum = "Conundrum";
+}
+let owner = lsGet("qsb-owner", null);         // the name at the top. null = never asked, "" = no name wanted
+const cleanName = t => String(t == null ? "" : t).replace(/\s+/g, " ").trim().slice(0, 20);
+const boardTitle = () => !owner ? "My Soundboard" : owner + (/^(the|our) .*s$/i.test(owner) ? "\u2019" : "\u2019s") + " Soundboard";
+const backupName = () => { const n = (owner || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return (n ? n + "-" : "") + "soundboard-backup.json"; };
+if(owner === null && lsGet("qsb-favs", null) === null) lsSet("qsb-new", true);
+if(owner === null && !lsGet("qsb-new", false)){   // already in use before names could be changed: nothing should look different
+  const m = /\/([a-z]+)-soundboard\//.exec(location.pathname);
+  owner = m ? m[1][0].toUpperCase() + m[1].slice(1) : ""; keepOldNames();
+  lsSet("qsb-owner", owner); lsSet("qsb-secnames", secNames); lsSet("qsb-labels", labels);
+}
+function setOwner(t){
+  owner = cleanName(t); lsSet("qsb-owner", owner); render();
+}
 let secColors = lsGet("qsb-seccolors", {});   // section id -> colour chosen for it
 const PALETTE = ["#b91c1c","#c2410c","#a16207","#4d7c0f","#15803d","#0f766e","#0369a1","#1d4ed8","#6d28d9","#be185d","#475569","#1f2937"];
 const ALLB = SHOWS.flatMap(s => s.sounds.map(x => x.id));
 const showOf = {}; SHOWS.forEach(sh => sh.sounds.forEach(s => { showOf[s.id] = sh.id; }));
 const SKINS = [
   { id:"classic", name:"Classic", dot:"#f4f1e8", bar:"#f4f1e8" },
-  { id:"mario", name:"Mario", dot:"#e52521", bar:"#e52521" },
+  { id:"mario", name:"Red and blue", dot:"#e52521", bar:"#e52521" },
   { id:"night", name:"Night", dot:"#0b1020", bar:"#0b1020" },
   { id:"sunshine", name:"Sunshine", dot:"#fbbf24", bar:"#fde68a" }
 ];
@@ -947,9 +970,13 @@ function sectionHTML(m){
 }
 function settingsHTML(){
   const skinBtns = SKINS.map(k => '<button type="button" class="skinbtn" data-act="skin" data-skin="'+k.id+'" aria-pressed="'+(skin === k.id)+'"><span class="skdot" style="background:'+k.dot+'"></span>'+k.name+'</button>').join("");
-  return '<section style="--c:#0e7490"><h2>New section</h2>'
-    + '<p class="hint">A section is a group of buttons, like a TV show. Name it, pick a colour, then add buttons to it.</p>'
-    + '<div class="fieldrow"><label class="lbl" for="secName">Section name</label><input class="field" id="secName" maxlength="24" placeholder="e.g. Twirlywoos" autocomplete="off"></div>'
+  return '<section style="--c:#0f766e"><h2>Name at the top</h2>'
+    + '<div class="fieldrow"><label class="lbl" for="ownerIn">Whose soundboard is it?</label><input class="field" id="ownerIn" type="text" maxlength="20" placeholder="First name or nickname" autocomplete="off" value="'+esc(owner || "")+'"></div>'
+    + '<div class="row"><button class="big go" data-act="saveowner" type="button">Save name</button></div>'
+    + '<p class="hint">Leave it empty for “My Soundboard”. The name stays on this device and in your backup file.</p></section>'
+    + '<section style="--c:#0e7490"><h2>New section</h2>'
+    + '<p class="hint">A section is a group of buttons that go together. Name it, pick a colour, then add buttons to it.</p>'
+    + '<div class="fieldrow"><label class="lbl" for="secName">Section name</label><input class="field" id="secName" maxlength="24" placeholder="e.g. Animal noises" autocomplete="off"></div>'
     + '<span class="lbl" id="secSwLbl">Colour</span><div class="swatches" id="secSw" role="group" aria-labelledby="secSwLbl">'+swatchHTML(secColor)+'</div>'
     + '<div class="row"><button class="big go" data-act="addsection" type="button">＋ Add section</button></div></section>'
     + '<section style="--c:#7c3aed"><h2>How it looks</h2><div class="tidy">'
@@ -965,8 +992,8 @@ function settingsHTML(){
     + '<button data-act="export">Save my sounds to a file</button>'
     + '<button data-act="import">Load my sounds from a file</button>'
     + '</div><p class="hint" style="margin-top:10px">Hiding the ready-made sounds keeps any you have re-recorded. The file holds your recordings, pictures, names, icons and order, so you can move them to another device or address.</p></section>'
-    + '<section style="--c:#475569"><h2>Keeping it safe for Caleb</h2>'
-    + '<p class="hint">The 🔒 Lock button at the top hides Edit and Make a button, so he only sees the buttons. Hold the button for two seconds to unlock. To stop him leaving the page too, turn on Guided Access on the iPad (Settings, Accessibility, Guided Access), then triple-click the side button.</p></section>';
+    + '<section style="--c:#475569"><h2>Keeping it safe</h2>'
+    + '<p class="hint">The 🔒 Lock button at the top hides Edit and Make a button, so only the buttons can be used. Hold the button for two seconds to unlock. To keep a child on this page too, turn on Guided Access on the iPad (Settings, Accessibility, Guided Access), then triple-click the side button.</p></section>';
 }
 let focusSel = null;
 function render(){
@@ -987,6 +1014,8 @@ function render(){
   document.body.classList.toggle("locked", locked);
   document.body.classList.toggle("editmode", edit);
   $("editnote").hidden = !edit;
+  $("title").textContent = document.title = boardTitle();
+  $("welcome").hidden = owner !== null || locked || tab === "__settings";
   const eb = $("edit");
   eb.setAttribute("aria-pressed", edit ? "true" : "false");
   eb.textContent = edit ? "Done editing" : "✎ Edit";
@@ -1462,16 +1491,16 @@ async function exportAll(){
       if(typeof v === "string") items.push({ k:k, kind:"img", data:v });
       else items.push({ k:k, kind:"audio", data: await blobToDataURL(v) });
     }
-    const out = { app:"quiz-soundboard", v:2, favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], labels:labels, hideBuiltin:hideBuiltin, cats:cats, shape:shape, modes:modes, layers:[...layers], vols:vols, order:order, skin:skin, overlap:overlapAll, secColors:secColors, secNames:secNames, placed:placed, alsoIn:alsoIn, items:items };
+    const out = { app:"quiz-soundboard", v:3, owner:owner || "", favs:[...favs], mine:mine, icons:icons, rates:rates, hidden:[...hidden], labels:labels, hideBuiltin:hideBuiltin, cats:cats, shape:shape, modes:modes, layers:[...layers], vols:vols, order:order, skin:skin, overlap:overlapAll, secColors:secColors, secNames:secNames, placed:placed, alsoIn:alsoIn, items:items };
     const blob = new Blob([JSON.stringify(out)], { type:"application/json" });
     const dl = await (window.claude && window.claude.use ? window.claude.use("downloads") : null);
-    if(dl){ await dl.save({ filename:"caleb-soundboard-backup.json", data:blob }); }
+    if(dl){ await dl.save({ filename:backupName(), data:blob }); }
     else {
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = "caleb-soundboard-backup.json";
+      a.href = URL.createObjectURL(blob); a.download = backupName();
       document.body.appendChild(a); a.click(); a.remove();
     }
-    toast("Backup saved: caleb-soundboard-backup.json");
+    toast("Backup saved: " + backupName());
   }catch(e){
     if(e && e.code === "declined") return;
     toast("Couldn't save the backup here. Try opening the soundboard in your browser.");
@@ -1492,6 +1521,9 @@ async function importAll(file){
     (d.layers || []).forEach(x => layers.add(x));
     Object.assign(placed, d.placed || {}); Object.assign(alsoIn, d.alsoIn || {});
     Object.keys(d.secNames || {}).forEach(k => { if(typeof d.secNames[k] === "string") secNames[k] = d.secNames[k].slice(0, 24); });
+    if(!("owner" in d)) keepOldNames(); else if(!owner && cleanName(d.owner)) owner = cleanName(d.owner);
+    if(owner === null) owner = "";
+    lsSet("qsb-owner", owner);
     Object.keys(d.secColors || {}).forEach(k => { if(/^#[0-9a-f]{6}$/i.test(d.secColors[k])) secColors[k] = d.secColors[k]; });
     if(SKINS.some(k => k.id === d.skin)) skin = d.skin;
     if(typeof d.overlap === "boolean") overlapAll = d.overlap;
@@ -1533,7 +1565,7 @@ function applySkin(){
   const k = SKINS.find(x => x.id === skin) || SKINS[0];
   const meta = document.querySelector('meta[name="theme-color"]'); if(meta) meta.setAttribute("content", k.bar);
 }
-/* lock: hide editing from Caleb; hold the button to unlock */
+/* lock: hide editing; hold the button to unlock */
 let holdT = null, holdDone = 0;
 function setLocked(v){
   locked = v; if(locked){ edit = false; if(tab === "__settings") tab = ""; }
@@ -1814,9 +1846,17 @@ appEl.addEventListener("click", e => {
     cats = cats.filter(x => x.id !== t.dataset.id); persist(); render();
     toast("Section removed. Its buttons moved to My own sounds.");
   }
+  else if(a === "saveowner"){ setOwner($("ownerIn").value); toast(owner ? "Saved. It now says “" + boardTitle() + "”." : "Saved. It now says “My Soundboard”."); }
   else if(a === "export") exportAll();
   else if(a === "import") $("backupfile").click();
 });
+$("welcomeSave").addEventListener("click", () => {
+  const n = cleanName($("welcomeName").value);
+  if(!n){ toast("Type a name first, or tap No name."); $("welcomeName").focus(); return; }
+  setOwner(n);
+});
+$("welcomeSkip").addEventListener("click", () => setOwner(""));
+$("welcomeName").addEventListener("keydown", e => { if(e.key === "Enter") $("welcomeSave").click(); });
 $("make").addEventListener("click", () => openMaker({}));
 $("stop").addEventListener("click", stopAll);
 $("edit").addEventListener("click", () => { edit = !edit; if(!edit && tab === "__settings") tab = ""; render(); });
