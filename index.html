@@ -389,6 +389,26 @@ body.editmode .bar .vol{display:flex}
 .vidhelp ol{margin:6px 0 10px; padding-left:22px; line-height:1.5}
 .vidhelp li{margin:6px 0}
 </style>
+<script>
+/* iPads and iPhones switch a page's sound off when you leave it, and often forget to switch it back on.
+   This puts it to sleep tidily on the way out, and wakes it on the way back and on the next touch. */
+(() => {
+  const Base = window.AudioContext || window.webkitAudioContext; if (!Base) return;
+  const all = new Set();
+  class Awake extends Base { constructor(...a) { super(...a); all.add(this); } }
+  try { window.AudioContext = Awake; window.webkitAudioContext = Awake; } catch (e) { return; }
+  const quiet = p => { if (p && p.catch) p.catch(() => {}); }, slept = new Set();
+  const wake = () => all.forEach(c => { if (c.state === 'closed') { all.delete(c); return; } if (c.state === 'interrupted' || slept.has(c)) quiet(c.resume().then(() => slept.delete(c))); });
+  const sleep = () => all.forEach(c => { if (c.state === 'running') { slept.add(c); quiet(c.suspend()); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) sleep(); else wake(); });
+  window.addEventListener('pageshow', wake); window.addEventListener('focus', wake);
+  let checked = 0;
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, () => {
+    wake(); if (performance.now() - checked < 2000) return; checked = performance.now();
+    all.forEach(c => { if (c.state !== 'running') return; const t = c.currentTime; setTimeout(() => { if (c.state === 'running' && c.currentTime === t && !document.hidden) quiet(c.suspend().then(() => c.resume())); }, 450); });   // says it is playing, but its clock has stopped
+  }, { capture: true, passive: true }));
+})();
+</script>
 </head>
 <body>
 
